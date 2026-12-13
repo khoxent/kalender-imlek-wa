@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="id" class="font-normal">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kalender Imlek WA — Pengingat Sembahyang Tionghoa</title>
+  <meta name="description" content="Nggak perlu ingat-ingat lagi. Kami yang ingatkan jadwal Ce It, Cap Go, Cu Sek, Ti Kong, Ceng Beng, dan tanggal keluarga lewat WhatsApp." />
+  <meta name="theme-color" content="#b91c1c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Kalender Imlek" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b91c1c'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='36' font-family='serif' font-weight='bold' fill='%23ffffff'%3E%E8%BE%B2%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg: #faf7f2;
+      --card: #ffffff;
+      --soft: #f5efe6;
+      --border: #e5dcd0;
+      --ink: #1f1a17;
+      --muted: #6b6158;
+      --red: #b91c1c;
+      --red-soft: #fef2f2;
+      --red-border: #fecaca;
+      --gold: #a16207;
+      --gold-soft: #fefce8;
+      --gold-border: #fde68a;
+      --jade: #15803d;
+      --jade-soft: #f0fdf4;
+      --jade-border: #bbf7d0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #171412;
+        --card: #221d1a;
+        --soft: #2b2420;
+        --border: #3a312b;
+        --ink: #f5f0ea;
+        --muted: #b5a99d;
+        --red: #ef4444;
+        --red-soft: #3a1a1a;
+        --red-border: #7f1d1d;
+        --gold: #f59e0b;
+        --gold-soft: #332714;
+        --gold-border: #78350f;
+        --jade: #22c55e;
+        --jade-soft: #143320;
+        --jade-border: #166534;
+      }
+    }
+    html.font-normal { font-size: 15px; }
+    html.font-large  { font-size: 17px; }
+    html.font-xlarge { font-size: 19px; }
+
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+    }
+    .surface-card { background: var(--card); border: 1px solid var(--border); }
+    .surface-soft { background: var(--soft); border: 1px solid var(--border); }
+    .text-muted   { color: var(--muted); }
+    .btn-red      { background: var(--red); color: #ffffff; }
+    .pill-red     { background: var(--red-soft); color: var(--red); border: 1px solid var(--red-border); }
+    .pill-gold    { background: var(--gold-soft); color: var(--gold); border: 1px solid var(--gold-border); }
+    .pill-jade    { background: var(--jade-soft); color: var(--jade); border: 1px solid var(--jade-border); }
+    .btn-tap      { min-height: 44px; }
+    .nav-btn[aria-selected="true"] {
+      background: var(--red);
+      color: #ffffff;
+      border-color: var(--red);
+    }
+    .cal-cell {
+      min-height: 78px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      transition: border-color 0.14s ease;
+    }
+    .cal-cell:hover { border-color: var(--red); }
+    .cal-cell.is-selected {
+      outline: 2.5px solid var(--red);
+      outline-offset: -2px;
+      background: var(--red-soft);
+    }
+    .cal-cell.is-today { border-color: var(--jade); }
+    .tearoff-top {
+      background: linear-gradient(135deg, #991b1b, #b91c1c);
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body class="antialiased m-0 p-0">
+  <div class="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
+
+    <!-- Header -->
+    <header class="surface-card rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-xl btn-red flex items-center justify-center text-2xl font-bold shrink-0">農</div>
+        <div>
+          <h1 class="text-xl font-bold leading-tight">Kalender Imlek WA</h1>
+          <p class="text-sm text-muted">Nggak perlu ingat-ingat lagi. Kami yang ingatkan.</p>
+          <p id="header-today" class="text-xs text-muted mt-0.5">Memuat tanggal hari ini...</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div id="header-next" class="px-3 py-2 rounded-xl pill-gold text-xs sm:text-sm font-semibold"></div>
+        <div class="flex items-center gap-1 p-1 rounded-xl surface-soft text-xs">
+          <span class="px-1.5 text-muted">Huruf:</span>
+          <button type="button" data-font="font-normal" class="btn-font px-2.5 py-1.5 rounded-lg font-semibold cursor-pointer btn-red">Normal</button>
+          <button type="button" data-font="font-large"  class="btn-font px-2.5 py-1.5 rounded-lg font-semibold cursor-pointer">Besar</button>
+          <button type="button" data-font="font-xlarge" class="btn-font px-2.5 py-1.5 rounded-lg font-semibold cursor-pointer">Sangat Besar</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Mode Filter + 3 Simple Tabs -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <nav class="grid grid-cols-3 gap-2 flex-1" role="tablist">
+        <button type="button" role="tab" aria-selected="true" data-tab="calendar"
+          class="nav-btn btn-tap px-3 py-2 rounded-xl surface-card text-xs sm:text-sm font-bold cursor-pointer">
+          📅 Kalender Imlek
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-tab="today-wa"
+          class="nav-btn btn-tap px-3 py-2 rounded-xl surface-card text-xs sm:text-sm font-bold cursor-pointer">
+          📬 Pesan Hari Ini &amp; Tes WA
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-tab="agenda"
+          class="nav-btn btn-tap px-3 py-2 rounded-xl surface-card text-xs sm:text-sm font-bold cursor-pointer">
+          🏮 Daftar Hari Raya 2027
+        </button>
+      </nav>
+
+      <!-- Mode Pilihan Tradisi Medan -->
+      <div class="flex items-center gap-1.5 p-1.5 rounded-xl surface-card text-xs shrink-0">
+        <span class="px-1.5 text-muted font-medium">Mode:</span>
+        <select id="mode-select" class="px-2.5 py-1.5 rounded-lg surface-soft font-semibold cursor-pointer">
+          <option value="lengkap">Lengkap (Hokkien Medan)</option>
+          <option value="usaha">Pedagang (+ Chi Ji &amp; Cap Lak)</option>
+          <option value="budaya">Mode Budaya (Ceng Beng &amp; Tang Cek)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 1: KALENDER IMLEK ==================== -->
+    <section id="panel-calendar" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Tear-Off Sheet -->
+      <aside class="lg:col-span-5 space-y-4">
+        <div id="tearoff-card" class="surface-card rounded-2xl overflow-hidden shadow-sm"></div>
+      </aside>
+
+      <!-- Monthly Grid -->
+      <div class="lg:col-span-7 surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style="border-color: var(--border);">
+          <div class="flex items-center gap-2">
+            <button id="btn-prev" type="button" class="btn-tap px-3.5 rounded-xl surface-soft font-bold text-base cursor-pointer">‹</button>
+            <div class="text-center min-w-[160px]">
+              <h2 id="cal-title" class="text-lg font-bold leading-tight"></h2>
+              <p id="cal-sub" class="text-xs text-muted"></p>
+            </div>
+            <button id="btn-next" type="button" class="btn-tap px-3.5 rounded-xl surface-soft font-bold text-base cursor-pointer">›</button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-today" type="button" class="px-3 py-2 rounded-xl surface-soft text-xs sm:text-sm font-semibold cursor-pointer">Hari Ini</button>
+            <button id="btn-imlek" type="button" class="px-3 py-2 rounded-xl pill-gold text-xs sm:text-sm font-semibold cursor-pointer">🏮 Imlek 6 Feb 2027</button>
+          </div>
+        </div>
+
+        <!-- Legend + Lunar Text Style -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-3 text-muted">
+            <span class="inline-flex items-center gap-1"><span class="px-1.5 py-0.5 rounded pill-red font-bold">Ce It</span> Tgl 1</span>
+            <span class="inline-flex items-center gap-1"><span class="px-1.5 py-0.5 rounded pill-gold font-bold">Cap Go</span> Tgl 15</span>
+          </div>
+          <div class="flex items-center gap-1 p-1 rounded-xl surface-soft">
+            <span class="px-1.5 text-muted">Tulis Imlek:</span>
+            <button type="button" data-style="id" class="btn-style px-2 py-1 rounded-lg font-semibold cursor-pointer btn-red">Tgl &amp; Bln</button>
+            <button type="button" data-style="hokkien" class="btn-style px-2 py-1 rounded-lg font-semibold cursor-pointer">Hokkien</button>
+            <button type="button" data-style="hanzi" class="btn-style px-2 py-1 rounded-lg font-semibold cursor-pointer">Mandarin</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-7 gap-1.5 text-center text-xs sm:text-sm font-bold text-muted">
+          <div style="color: var(--red);">Min</div>
+          <div>Sen</div><div>Sel</div><div>Rab</div><div>Kam</div><div>Jum</div><div>Sab</div>
+        </div>
+
+        <div id="cal-grid" class="grid grid-cols-7 gap-1.5"></div>
+
+        <!-- Month Highlights -->
+        <div class="pt-3 border-t space-y-2" style="border-color: var(--border);">
+          <div class="text-sm font-bold">📌 Agenda Bulan Ini</div>
+          <div id="month-events" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: PESAN HARI INI & TES WA (FOUNDER VIEW) ==================== -->
+    <section id="panel-today-wa" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Left: Controls + Founder Log -->
+      <div class="lg:col-span-5 space-y-4">
+        <div class="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+          <div>
+            <h2 class="text-lg font-bold">📬 Cek Pesan yang Terkirim</h2>
+            <p class="text-xs sm:text-sm text-muted mt-0.5">
+              Pilih tanggal untuk melihat pesan apa yang dikirim sistem (termasuk perbaikan Cu Sek tgl 29, Ti Kong H-1 jam 22:30, gabung agenda, dan Ceng Beng jam 05:30).
+            </p>
+          </div>
+
+          <div class="space-y-2 text-xs sm:text-sm">
+            <label for="sim-date" class="font-semibold block">Pilih Tanggal Kirim:</label>
+            <input id="sim-date" type="date" class="w-full px-3 py-2.5 rounded-xl surface-soft font-semibold" />
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button type="button" data-preset-date="2027-02-05" class="btn-preset-date px-2.5 py-2 rounded-xl surface-soft font-semibold cursor-pointer text-left">
+                🧧 Cu Sek<br><span class="text-xs font-normal text-muted">5 Feb 2027 (12/29)</span>
+              </button>
+              <button type="button" data-preset-date="2027-02-06" class="btn-preset-date px-2.5 py-2 rounded-xl surface-soft font-semibold cursor-pointer text-left">
+                🏮 Ce It + Imlek<br><span class="text-xs font-normal text-muted">6 Feb 2027 (Gabung)</span>
+              </button>
+              <button type="button" data-preset-date="2027-02-13" class="btn-preset-date px-2.5 py-2 rounded-xl surface-soft font-semibold cursor-pointer text-left">
+                🌙 Ti Kong (H-1)<br><span class="text-xs font-normal text-muted">13 Feb 22:30 WIB</span>
+              </button>
+              <button type="button" data-preset-date="2027-04-05" class="btn-preset-date px-2.5 py-2 rounded-xl surface-soft font-semibold cursor-pointer text-left">
+                🌿 Ceng Beng<br><span class="text-xs font-normal text-muted">5 Apr 05:30 &amp; 07:00</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="sim-schedule-info" class="p-3 rounded-xl surface-soft text-xs sm:text-sm space-y-1"></div>
+
+          <!-- Dynamic Slot Buttons for That Date -->
+          <div class="space-y-2">
+            <div class="text-sm font-semibold">Uji Kirim di Jam Jadwal Tanggal Ini:</div>
+            <div id="sim-slot-buttons" class="flex flex-wrap gap-2"></div>
+            <button id="btn-sim-reset" type="button" class="btn-tap w-full py-2 rounded-xl surface-soft text-xs sm:text-sm font-semibold cursor-pointer">
+              ↺ Ulangi Uji Tanggal Ini
+            </button>
+          </div>
+        </div>
+
+        <!-- Founder-Friendly Sent Log (Definition of Done #5) -->
+        <div class="surface-card rounded-2xl p-4 sm:p-5 space-y-3">
+          <h3 class="text-base font-bold">📋 Pesan yang Terkirim Hari Ini</h3>
+          <div id="founder-sent-log" class="space-y-2 text-xs sm:text-sm"></div>
+        </div>
+      </div>
+
+      <!-- Right: WhatsApp Preview -->
+      <div class="lg:col-span-7 surface-card rounded-2xl overflow-hidden flex flex-col min-h-[540px] shadow-sm">
+        <div class="px-4 py-3.5 surface-soft border-b flex items-center gap-3" style="border-color: var(--border);">
+          <div class="w-10 h-10 rounded-full btn-red flex items-center justify-center font-bold text-lg shrink-0">農</div>
+          <div>
+            <div class="text-sm sm:text-base font-bold">Kalender Imlek WA</div>
+            <div class="text-xs text-muted">Pratinjau Pesan WhatsApp (Maks 3 pesan/hari • Selalu 3 tombol)</div>
+          </div>
+        </div>
+        <div id="wa-chat" class="flex-1 p-4 space-y-3.5 overflow-y-auto max-h-[480px]" style="background: var(--bg);"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: DAFTAR HARI RAYA 2027 ==================== -->
+    <section id="panel-agenda" class="hidden surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style="border-color: var(--border);">
+        <div>
+          <h2 class="text-lg font-bold">🏮 Jadwal Sembahyang &amp; Hari Raya (Des 2026 – Jan 2028)</h2>
+          <p class="text-xs sm:text-sm text-muted">Semua tanggal lunar dihitung otomatis dari aturan (bukan diketik manual). Tanggal bertanda kuning perlu dicek ke buku Tong Shu 2027.</p>
+        </div>
+      </div>
+      <div id="agenda-list" class="space-y-2.5"></div>
+    </section>
+
+  </div>
+
+  <script type="module" src="./assets/app.js"></script>
+</body>
+</html>

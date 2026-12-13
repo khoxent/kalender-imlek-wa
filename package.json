@@ -1,15 +1,13 @@
 {
-  "name": "imlekku-saas-backend",
-  "version": "0.1.0",
+  "name": "kalender-imlek-wa",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "SaaS Kalender China (Imlek & Tong Shu) dengan Notifikasi Multi-Slot Meta WhatsApp Cloud API",
+  "description": "Kalender Imlek WA — Pengingat Sembahyang Tionghoa Medan & Tanggal Keluarga",
   "scripts": {
-    "dev": "node --experimental-strip-types --watch src/server.ts",
-    "start": "node --experimental-strip-types src/server.ts",
-    "test": "node --experimental-strip-types --test tests/*.test.ts"
+    "test": "node --test tests/golden.test.js"
   },
   "engines": {
-    "node": ">=22.6.0"
+    "node": ">=20.0.0"
   }
 }
