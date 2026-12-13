@@ -1,0 +1,1946 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kalender Imlek &amp; Pengingat WA — Ramah Amah &amp; Ibu-Ibu</title>
+  <meta name="theme-color" content="#b91c1c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Kalender Imlek" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b91c1c'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='36' font-family='serif' font-weight='bold' fill='%23ffffff'%3E%E8%BE%B2%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #faf7f2;
+      --card: #ffffff;
+      --sidebar: #f5efe6;
+      --border: #e5dcd0;
+      --foreground: #1f1a17;
+      --muted-foreground: #6b6158;
+      --primary: #b91c1c;
+      --primary-foreground: #ffffff;
+      --success: #15803d;
+      --warning: #b45309;
+      --error: #b91c1c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #171412;
+        --card: #221d1a;
+        --sidebar: #2b2420;
+        --border: #3a312b;
+        --foreground: #f5f0ea;
+        --muted-foreground: #b5a99d;
+        --primary: #ef4444;
+        --primary-foreground: #ffffff;
+        --success: #22c55e;
+        --warning: #f59e0b;
+        --error: #f87171;
+      }
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    }
+    /* Font scale presets for Amah / Ibu-ibu eye comfort */
+    html.font-normal { font-size: 15px; }
+    html.font-large  { font-size: 17px; }
+    html.font-xlarge { font-size: 19px; }
+
+    /* Warm, dignified Chinese calendar accents derived from host theme tokens */
+    .brand-red-bg {
+      background: color-mix(in srgb, var(--error) 88%, #991b1b);
+      color: #ffffff;
+    }
+    .brand-red-soft {
+      background: color-mix(in srgb, var(--error) 12%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--error) 30%, var(--border));
+      color: var(--error);
+    }
+    .brand-gold-soft {
+      background: color-mix(in srgb, var(--warning) 14%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--warning) 35%, var(--border));
+      color: var(--warning);
+    }
+    .brand-jade-soft {
+      background: color-mix(in srgb, var(--success) 13%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--success) 32%, var(--border));
+      color: var(--success);
+    }
+    .brand-primary-soft {
+      background: color-mix(in srgb, var(--primary) 12%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+      color: var(--primary);
+    }
+
+    .nav-pill {
+      min-height: 44px;
+      transition: all 0.15s ease;
+    }
+    .nav-pill[aria-selected="true"] {
+      background: color-mix(in srgb, var(--error) 88%, #991b1b);
+      color: #ffffff;
+      border-color: transparent;
+      box-shadow: 0 2px 8px color-mix(in srgb, var(--error) 25%, transparent);
+    }
+
+    .cal-cell {
+      min-height: 76px;
+      transition: border-color 0.14s ease, background-color 0.14s ease;
+    }
+    .cal-cell:hover {
+      border-color: var(--error);
+    }
+    .cal-cell.is-selected {
+      outline: 2.5px solid var(--error);
+      outline-offset: -2px;
+      background: color-mix(in srgb, var(--error) 9%, var(--card));
+    }
+    .cal-cell.is-today {
+      border-color: var(--primary);
+      background: color-mix(in srgb, var(--primary) 6%, var(--card));
+    }
+
+    /* Tear-off calendar header stripe */
+    .tearoff-top {
+      background: linear-gradient(135deg, color-mix(in srgb, var(--error) 90%, #7f1d1d), color-mix(in srgb, var(--error) 76%, #b91c1c));
+      color: #ffffff;
+    }
+
+    /* WhatsApp chat surfaces */
+    .wa-canvas {
+      background: color-mix(in srgb, var(--muted-foreground) 7%, var(--background));
+    }
+    .wa-in {
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .wa-out {
+      background: color-mix(in srgb, var(--success) 16%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--success) 38%, var(--border));
+    }
+    .btn-tap {
+      min-height: 44px;
+    }
+    .switch-track {
+      width: 46px;
+      height: 26px;
+      border-radius: 999px;
+      position: relative;
+      transition: background-color 0.18s ease;
+    }
+    .switch-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: #ffffff;
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      transition: transform 0.18s ease;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+    }
+    .switch-on .switch-thumb {
+      transform: translateX(20px);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
+
+    <!-- ==================== HEADER BAR ==================== -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-xl brand-red-bg flex items-center justify-center text-2xl font-bold shrink-0 shadow-sm">
+          農
+        </div>
+        <div class="space-y-0.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-xl font-bold tracking-tight leading-tight">Kalender Imlek &amp; Sembahyang</h1>
+          </div>
+          <p id="header-subtitle" class="text-sm text-[var(--muted-foreground)]">Memuat penanggalan hari ini...</p>
+        </div>
+      </div>
+
+      <!-- Font Size Switcher + Next Prayer Countdown -->
+      <div class="flex flex-wrap items-center gap-3">
+        <div id="header-next-prayer" class="px-3.5 py-2 rounded-xl brand-gold-soft text-xs sm:text-sm font-medium">
+          Memuat jadwal terdekat...
+        </div>
+        <div class="flex items-center gap-1 p-1 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs" aria-label="Ukuran tulisan">
+          <span class="px-2 text-[var(--muted-foreground)]">Huruf:</span>
+          <button type="button" data-font="font-normal" class="btn-font px-2.5 py-1.5 rounded-lg font-medium cursor-pointer bg-[var(--card)] border border-[var(--border)]">Normal</button>
+          <button type="button" data-font="font-large"  class="btn-font px-2.5 py-1.5 rounded-lg font-medium cursor-pointer">Besar</button>
+          <button type="button" data-font="font-xlarge" class="btn-font px-2.5 py-1.5 rounded-lg font-medium cursor-pointer">Sangat Besar</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== SIMPLE 4-TAB NAVIGATION ==================== -->
+    <nav class="grid grid-cols-2 sm:grid-cols-4 gap-2.5" role="tablist">
+      <button type="button" role="tab" aria-selected="true" data-tab="calendar"
+        class="nav-pill px-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer">
+        <span>📅</span><span>Kalender &amp; Hari Baik</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" data-tab="reminders"
+        class="nav-pill px-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer">
+        <span>🙏</span><span>Pengingat WA Saya</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" data-tab="simulator"
+        class="nav-pill px-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer">
+        <span>💬</span><span>Coba Pesan WA</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" data-tab="festivals"
+        class="nav-pill px-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer">
+        <span>🏮</span><span>Hari Raya &amp; Cek Shio</span>
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: KALENDER & LEMBAR SOBEK HARIAN ==================== -->
+    <section id="panel-calendar" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Left/Top on Mobile: Detailed Modern Tear-Off Calendar Sheet (Lembar Kalender Harian) -->
+      <aside class="lg:col-span-5 space-y-4">
+        <div id="tearoff-card" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-sm">
+          <!-- Populated dynamically with super-clear, structured daily details -->
+        </div>
+
+        <!-- Schedules on Selected Date -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-base font-bold">🔔 Pengingat WA Tanggal Ini</h3>
+            <button id="btn-add-from-day" type="button"
+              class="px-3 py-1.5 rounded-lg brand-red-soft text-xs font-semibold cursor-pointer">
+              + Tambah Baru
+            </button>
+          </div>
+          <div id="day-reminders-box" class="space-y-2.5"></div>
+          <button id="btn-preview-wa-day" type="button"
+            class="btn-tap w-full py-2.5 px-4 rounded-xl brand-red-bg text-sm font-semibold cursor-pointer hover:opacity-95">
+            💬 Lihat Contoh Pesan WA Tanggal Ini
+          </button>
+        </div>
+      </aside>
+
+      <!-- Right: Clean Monthly Calendar Grid -->
+      <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-4">
+        <!-- Month Controls -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+          <div class="flex items-center gap-2">
+            <button id="btn-prev-month" type="button" aria-label="Bulan sebelumnya"
+              class="btn-tap px-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base font-bold cursor-pointer hover:border-[var(--error)]">
+              ‹
+            </button>
+            <div class="text-center min-w-[165px]">
+              <h2 id="cal-month-heading" class="text-lg font-bold leading-tight">Desember 2026</h2>
+              <p id="cal-lunar-range" class="text-xs text-[var(--muted-foreground)]"></p>
+            </div>
+            <button id="btn-next-month" type="button" aria-label="Bulan berikutnya"
+              class="btn-tap px-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-base font-bold cursor-pointer hover:border-[var(--error)]">
+              ›
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-today" type="button"
+              class="px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs sm:text-sm font-semibold cursor-pointer hover:border-[var(--error)]">
+              Kembali ke Hari Ini
+            </button>
+            <button id="btn-imlek-2027" type="button"
+              class="px-3.5 py-2 rounded-xl brand-gold-soft text-xs sm:text-sm font-semibold cursor-pointer">
+              🏮 Imlek 2027
+            </button>
+          </div>
+        </div>
+
+        <!-- Clear Color Legend + Lunar Text Style Switcher -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[var(--muted-foreground)]">
+            <span class="inline-flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded brand-red-soft font-semibold">Ce It</span> Tgl 1 Imlek</span>
+            <span class="inline-flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded brand-gold-soft font-semibold">Cap Go</span> Tgl 15 Imlek</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[var(--success)] inline-block"></span> Pengingat WA</span>
+          </div>
+          <div class="flex items-center gap-1 p-1 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+            <span class="px-1.5 text-[var(--muted-foreground)]">Tulis Imlek:</span>
+            <button type="button" data-lunar-style="id" class="btn-lunar-style px-2 py-1 rounded-lg font-semibold cursor-pointer brand-red-bg">Tgl &amp; Bln</button>
+            <button type="button" data-lunar-style="hokkien" class="btn-lunar-style px-2 py-1 rounded-lg font-semibold cursor-pointer">Hokkien</button>
+            <button type="button" data-lunar-style="hanzi" class="btn-lunar-style px-2 py-1 rounded-lg font-semibold cursor-pointer">Mandarin</button>
+          </div>
+        </div>
+
+        <!-- Weekday Row -->
+        <div class="grid grid-cols-7 gap-1.5 text-center text-xs sm:text-sm font-bold text-[var(--muted-foreground)]">
+          <div class="text-[var(--error)]">Min</div>
+          <div>Sen</div>
+          <div>Sel</div>
+          <div>Rab</div>
+          <div>Kam</div>
+          <div>Jum</div>
+          <div>Sab</div>
+        </div>
+
+        <!-- Calendar Days -->
+        <div id="cal-grid" class="grid grid-cols-7 gap-1.5"></div>
+
+        <!-- Upcoming Highlights Below Calendar -->
+        <div class="pt-3 border-t border-[var(--border)] space-y-2.5">
+          <div class="text-sm font-bold">📌 Jadwal Sembahyang &amp; Hari Penting Bulan Ini</div>
+          <div id="month-highlights" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: PENGINGAT WA SAYA ==================== -->
+    <section id="panel-reminders" class="hidden space-y-5">
+      <!-- 1-Click Quick Templates for Amah / Ibu-Ibu -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-3">
+        <div>
+          <h2 class="text-base font-bold">✨ Tambah Cepat (Tinggal 1 Klik)</h2>
+          <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">Tidak perlu repot isi tanggal — langsung pasang pengingat sembahyang rutin yang paling sering dipakai.</p>
+        </div>
+        <div class="flex flex-wrap gap-2.5 text-xs sm:text-sm">
+          <button type="button" data-preset="kwanim" class="btn-quick-preset btn-tap px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold hover:border-[var(--error)] cursor-pointer">
+            🙏 + Sejit Kwan Im (3× setahun)
+          </button>
+          <button type="button" data-preset="pekkong" class="btn-quick-preset btn-tap px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold hover:border-[var(--error)] cursor-pointer">
+            🏮 + Sejit Pek Kong (Bln 2 Tgl 2)
+          </button>
+          <button type="button" data-preset="paitikong" class="btn-quick-preset btn-tap px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold hover:border-[var(--error)] cursor-pointer">
+            ✨ + Pai Ti Kong (Bln 1 Tgl 9)
+          </button>
+          <button type="button" data-preset="cengbeng" class="btn-quick-preset btn-tap px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold hover:border-[var(--error)] cursor-pointer">
+            🌿 + Ceng Beng (5 April)
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Active Reminders List First on Mobile -->
+        <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+            <div>
+              <h2 class="text-lg font-bold">Daftar Pengingat WhatsApp Saya</h2>
+              <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">Geser tombol hijau untuk menghidupkan atau mematikan pengingat sementara.</p>
+            </div>
+            <button id="btn-reset-demo" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium hover:border-[var(--error)] cursor-pointer">
+              Kembalikan Contoh Awal
+            </button>
+          </div>
+
+          <div id="reminders-list" class="space-y-3"></div>
+        </div>
+
+        <!-- Simple Guided Form -->
+        <div class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="pb-3 border-b border-[var(--border)]">
+            <h2 class="text-lg font-bold">➕ Buat Pengingat Sendiri</h2>
+            <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">Cocok untuk ulang tahun Imlek cucu/anak, hari peringatan leluhur, atau jadwal sembahyang khusus.</p>
+          </div>
+
+          <form id="reminder-form" class="space-y-4 text-sm">
+            <div class="space-y-1.5">
+              <label for="f-title" class="block font-semibold">1. Nama Acara / Pengingat</label>
+              <input id="f-title" type="text" required placeholder="Contoh: Ulang Tahun Imlek Cucu / Sembahyang Leluhur"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--error)]" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1.5">
+                <label for="f-cal-type" class="block font-semibold">2. Jenis Tanggal</label>
+                <select id="f-cal-type" class="w-full px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+                  <option value="lunar">Tanggal Imlek (Kalender China)</option>
+                  <option value="gregorian">Tanggal Biasa (Masehi)</option>
+                </select>
+              </div>
+              <div class="space-y-1.5">
+                <label for="f-recurrence" class="block font-semibold">3. Diulang Setiap</label>
+                <select id="f-recurrence" class="w-full px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+                  <option value="yearly" selected>Setiap Tahun</option>
+                  <option value="monthly">Setiap Bulan (mis. Ce It / Cap Go)</option>
+                  <option value="once">Sekali Saja</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Lunar Date Picker -->
+            <div id="f-lunar-box" class="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+              <div id="f-lunar-month-wrap" class="space-y-1">
+                <label for="f-lunar-month" class="block text-xs font-semibold">Bulan Imlek</label>
+                <select id="f-lunar-month" class="w-full px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-sm">
+                  <option value="1">Bulan 1 (Cia Gwee)</option>
+                  <option value="2">Bulan 2 (Ji Gwee)</option>
+                  <option value="3">Bulan 3 (Sa Gwee)</option>
+                  <option value="4">Bulan 4 (Si Gwee)</option>
+                  <option value="5">Bulan 5 (Go Gwee)</option>
+                  <option value="6">Bulan 6 (Lak Gwee)</option>
+                  <option value="7">Bulan 7 (Cit Gwee)</option>
+                  <option value="8">Bulan 8 (Puek Gwee)</option>
+                  <option value="9">Bulan 9 (Kauw Gwee)</option>
+                  <option value="10">Bulan 10 (Cap Gwee)</option>
+                  <option value="11" selected>Bulan 11 (Cap It Gwee)</option>
+                  <option value="12">Bulan 12 (Cap Ji Gwee)</option>
+                </select>
+              </div>
+              <div class="space-y-1">
+                <label for="f-lunar-day" class="block text-xs font-semibold">Tanggal Imlek (1–30)</label>
+                <input id="f-lunar-day" type="number" min="1" max="30" value="5"
+                  class="w-full px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-sm" />
+              </div>
+              <div class="col-span-2 space-y-1 pt-1">
+                <label for="f-leap-policy" class="block text-xs text-[var(--muted-foreground)]">Jika tahun itu ada Bulan Kabisat (Bulan Ganda):</label>
+                <select id="f-leap-policy" class="w-full px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs sm:text-sm">
+                  <option value="normal_only">Ikut bulan biasa saja (paling umum)</option>
+                  <option value="both">Ingatkan di bulan biasa &amp; bulan ganda</option>
+                  <option value="leap_only">Hanya di bulan ganda</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Gregorian Date Picker -->
+            <div id="f-greg-box" class="hidden space-y-1.5">
+              <label for="f-greg-date" class="block font-semibold">Pilih Tanggal Masehi</label>
+              <input id="f-greg-date" type="date" value="2026-12-22"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+            </div>
+
+            <!-- Preparation Reminder -->
+            <div class="space-y-1.5">
+              <label for="f-lead-days" class="block font-semibold">4. Ingatkan Belanja / Persiapan Sebelumnya?</label>
+              <select id="f-lead-days" class="w-full px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+                <option value="1" selected>Ya, ingatkan 1 hari sebelumnya (H-1) &amp; Hari-H</option>
+                <option value="3">Ya, ingatkan 3 hari sebelumnya (H-3) &amp; Hari-H</option>
+                <option value="7">Ya, ingatkan 1 minggu sebelumnya (H-7) &amp; Hari-H</option>
+                <option value="0">Tidak perlu, cukup Hari-H saja</option>
+              </select>
+            </div>
+
+            <!-- WA Time Slots -->
+            <div class="space-y-2">
+              <div class="font-semibold">5. Jam Kirim Pesan WhatsApp</div>
+              <div class="grid grid-cols-3 gap-2 text-xs sm:text-sm">
+                <label class="btn-tap flex items-center justify-center gap-2 px-2 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] cursor-pointer font-medium">
+                  <input type="checkbox" name="slots" value="07:00" checked class="accent-[var(--error)] w-4 h-4" />
+                  <span>🌅 07:00</span>
+                </label>
+                <label class="btn-tap flex items-center justify-center gap-2 px-2 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] cursor-pointer font-medium">
+                  <input type="checkbox" name="slots" value="13:00" checked class="accent-[var(--error)] w-4 h-4" />
+                  <span>☀️ 13:00</span>
+                </label>
+                <label class="btn-tap flex items-center justify-center gap-2 px-2 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] cursor-pointer font-medium">
+                  <input type="checkbox" name="slots" value="17:00" checked class="accent-[var(--error)] w-4 h-4" />
+                  <span>🌇 17:00</span>
+                </label>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)]">Di setiap pesan WA ada tombol <strong>"Stop Pesan Hari Ini"</strong> supaya tidak bunyi lagi kalau sudah selesai.</p>
+            </div>
+
+            <!-- Family Recipients -->
+            <div class="space-y-2">
+              <div class="font-semibold">6. Kirim WA ke Siapa Saja?</div>
+              <div id="f-recipients" class="flex flex-wrap gap-2 text-xs sm:text-sm"></div>
+              <div class="flex gap-2">
+                <input id="f-new-name" type="text" placeholder="Nama (mis. Anak / Mbak)"
+                  class="w-2/5 px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs sm:text-sm" />
+                <input id="f-new-phone" type="text" placeholder="No. WA (0812…)"
+                  class="flex-1 px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs sm:text-sm" />
+                <button id="btn-add-family" type="button"
+                  class="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs sm:text-sm font-semibold hover:border-[var(--error)] cursor-pointer">
+                  + Tambah
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="f-note" class="block font-semibold">7. Catatan Perlengkapan (Opsional)</label>
+              <input id="f-note" type="text" placeholder="Contoh: Beli jeruk, apel, kue mangkok, dan dupa"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
+            </div>
+
+            <button type="submit"
+              class="btn-tap w-full py-3 rounded-xl brand-red-bg text-sm sm:text-base font-bold cursor-pointer hover:opacity-95 shadow-sm">
+              ✅ Simpan Pengingat WhatsApp
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: COBA PESAN WHATSAPP ==================== -->
+    <section id="panel-simulator" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Left: Easy Simulation Steps for Amah / Owner -->
+      <div class="lg:col-span-5 space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-4">
+          <div>
+            <h2 class="text-lg font-bold">Cara Kerja Pengingat WhatsApp</h2>
+            <p class="text-xs sm:text-sm text-[var(--muted-foreground)] mt-1 leading-relaxed">
+              Coba tekan tombol <strong>Pagi (07:00)</strong> di bawah. Setelah pesan muncul di layar WhatsApp, coba tekan tombol <strong>"Sudah Selesai — Stop Pesan Hari Ini"</strong>, lalu uji tekan <strong>Siang (13:00)</strong> &amp; <strong>Sore (17:00)</strong>.
+            </p>
+          </div>
+
+          <!-- Date Picker with Friendly Presets -->
+          <div class="space-y-2 text-xs sm:text-sm">
+            <div class="font-semibold">Pilih Hari yang Ingin Dicoba:</div>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-sim-date="2026-12-13" class="sim-date-btn btn-tap px-2 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold cursor-pointer hover:border-[var(--error)]">
+                Hari Ini<br><span class="text-xs font-normal text-[var(--muted-foreground)]">13 Des</span>
+              </button>
+              <button type="button" data-sim-date="2026-12-22" class="sim-date-btn btn-tap px-2 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold cursor-pointer hover:border-[var(--error)]">
+                Tang Cek<br><span class="text-xs font-normal text-[var(--muted-foreground)]">22 Des</span>
+              </button>
+              <button type="button" data-sim-date="2026-12-23" class="sim-date-btn btn-tap px-2 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold cursor-pointer hover:border-[var(--error)]">
+                Cap Go<br><span class="text-xs font-normal text-[var(--muted-foreground)]">23 Des</span>
+              </button>
+            </div>
+            <div id="sim-date-banner" class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs sm:text-sm"></div>
+          </div>
+
+          <!-- Big Friendly Slot Triggers -->
+          <div class="space-y-2.5">
+            <div class="text-sm font-semibold">Simulasi Jam Pengiriman WA:</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button type="button" data-slot="07:00" class="btn-slot btn-tap px-3 py-2.5 rounded-xl brand-red-bg text-sm font-bold cursor-pointer hover:opacity-95">
+                🌅 07:00 Pagi
+              </button>
+              <button type="button" data-slot="13:00" class="btn-slot btn-tap px-3 py-2.5 rounded-xl brand-red-bg text-sm font-bold cursor-pointer hover:opacity-95">
+                ☀️ 13:00 Siang
+              </button>
+              <button type="button" data-slot="17:00" class="btn-slot btn-tap px-3 py-2.5 rounded-xl brand-red-bg text-sm font-bold cursor-pointer hover:opacity-95">
+                🌇 17:00 Sore
+              </button>
+            </div>
+            <button id="btn-sim-reset" type="button"
+              class="btn-tap w-full py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs sm:text-sm font-semibold cursor-pointer hover:border-[var(--error)]">
+              ↺ Ulangi Simulasi dari Awal
+            </button>
+          </div>
+
+          <!-- Friendly Status Summary -->
+          <div class="space-y-2">
+            <div class="text-sm font-semibold">Status Pengingat Tanggal Ini:</div>
+            <div id="sim-status-cards" class="space-y-2 text-xs sm:text-sm"></div>
+          </div>
+        </div>
+
+        <!-- Collapsible Owner / Admin Info (Kept tidy so Amah is never overwhelmed!) -->
+        <details class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 text-xs sm:text-sm">
+          <summary class="font-semibold cursor-pointer select-none text-[var(--muted-foreground)]">
+            ⚙️ Info Pemilik Aplikasi (Estimasi Biaya Meta WA API &amp; Log)
+          </summary>
+          <div class="pt-3 mt-3 border-t border-[var(--border)] space-y-3">
+            <div class="grid grid-cols-3 gap-2 text-center text-xs">
+              <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+                <div id="cost-utility" class="text-base font-bold">0</div>
+                <div class="text-[var(--muted-foreground)]">Pesan Utility</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+                <div id="cost-service" class="text-base font-bold text-[var(--success)]">0</div>
+                <div class="text-[var(--muted-foreground)]">Balasan Gratis</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+                <div id="cost-idr" class="text-base font-bold">Rp 0</div>
+                <div class="text-[var(--muted-foreground)]">Biaya (Rp 357)</div>
+              </div>
+            </div>
+            <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs cursor-pointer">
+              <span>Gabungkan pesan jika &gt;1 agenda di jam sama (Hemat Biaya)</span>
+              <input id="sim-digest" type="checkbox" checked class="accent-[var(--error)] w-4 h-4" />
+            </label>
+            <div id="sim-tech-log" class="font-mono text-xs bg-[var(--background)] border border-[var(--border)] rounded-xl p-2.5 max-h-36 overflow-y-auto space-y-1 text-[var(--muted-foreground)]">
+              <div>Menunggu simulasi pengiriman...</div>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- Right: Warm, Extra-Readable WhatsApp Screen -->
+      <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden flex flex-col min-h-[560px] shadow-sm">
+        <!-- WA Header -->
+        <div class="px-4 py-3.5 border-b border-[var(--border)] bg-[var(--sidebar)] flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full brand-red-bg flex items-center justify-center font-bold text-lg shrink-0">
+              農
+            </div>
+            <div>
+              <div class="text-sm sm:text-base font-bold flex items-center gap-2">
+                Asisten Kalender Imlek
+                <span class="text-xs px-2 py-0.5 rounded-full brand-jade-soft font-semibold">Resmi ✓</span>
+              </div>
+              <div class="text-xs text-[var(--muted-foreground)]">Pengingat Otomatis via WhatsApp</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chat Bubbles -->
+        <div id="wa-stream" class="wa-canvas flex-1 p-4 space-y-3.5 overflow-y-auto max-h-[480px]"></div>
+
+        <!-- Easy Text Reply Bar -->
+        <form id="wa-chat-form" class="p-3 border-t border-[var(--border)] bg-[var(--card)] flex items-center gap-2">
+          <input id="wa-chat-input" type="text" placeholder="Ketik STOP untuk hentikan hari ini, atau CEIT untuk cek jadwal..."
+            class="flex-1 px-3.5 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--error)]" />
+          <button type="submit" class="btn-tap px-4 py-2 rounded-xl brand-red-bg text-sm font-bold cursor-pointer">
+            Kirim
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: HARI RAYA, SEJIT & CEK SHIO ==================== -->
+    <section id="panel-festivals" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Left: Cek Tanggal Lahir & Shio Keluarga -->
+      <div class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="pb-3 border-b border-[var(--border)]">
+          <h2 class="text-lg font-bold">🎂 Cek Tanggal Lahir Imlek &amp; Shio</h2>
+          <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">Masukkan tanggal lahir Masehi anak, cucu, atau orang tua untuk melihat tanggal Imlek &amp; Shio-nya.</p>
+        </div>
+
+        <div class="space-y-3.5 text-sm">
+          <div class="space-y-1.5">
+            <label for="conv-name" class="block font-semibold">Nama Anggota Keluarga (Opsional)</label>
+            <input id="conv-name" type="text" placeholder="Contoh: Cucu Kevin / Papa"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+          </div>
+          <div class="space-y-1.5">
+            <label for="conv-date" class="block font-semibold">Tanggal Lahir (Masehi)</label>
+            <input id="conv-date" type="date" value="1965-05-12"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]" />
+          </div>
+
+          <div id="conv-card" class="p-4 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5 text-sm"></div>
+
+          <button id="btn-save-bday" type="button"
+            class="btn-tap w-full py-3 rounded-xl brand-red-bg text-sm font-bold cursor-pointer hover:opacity-95">
+            🙏 Simpan Jadi Pengingat Ulang Tahun Imlek
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Filterable Complete List of Festivals & Sejit -->
+      <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-[var(--border)]">
+          <div>
+            <h2 class="text-lg font-bold">🏮 Jadwal Hari Raya, Ce It, Cap Go &amp; Sejit</h2>
+            <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">Daftar lengkap 6 bulan ke depan — bisa langsung dijadikan pengingat WA.</p>
+          </div>
+        </div>
+
+        <!-- Simple Filter Pills -->
+        <div class="flex flex-wrap gap-2 text-xs sm:text-sm">
+          <button type="button" data-fest-filter="all" class="fest-filter px-3.5 py-1.5 rounded-xl brand-red-bg font-semibold cursor-pointer">Semua</button>
+          <button type="button" data-fest-filter="festival" class="fest-filter px-3.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold cursor-pointer">Hari Raya Besar</button>
+          <button type="button" data-fest-filter="sejit" class="fest-filter px-3.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold cursor-pointer">Sejit Dewa-Dewi</button>
+          <button type="button" data-fest-filter="ceitcapgo" class="fest-filter px-3.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold cursor-pointer">Ce It &amp; Cap Go</button>
+        </div>
+
+        <div id="festivals-list" class="space-y-3"></div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Toast feedback banner -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-xl brand-red-bg text-sm font-semibold shadow-lg hidden z-50"></div>
+
+  <script>
+    // =========================================================================
+    // 1. ACCURATE LUNAR, TONG SHU, JAM BAIK & INDONESIAN SEJIT ENGINE
+    // =========================================================================
+    const STEMS = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸'];
+    const BRANCHES = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+    const SHIO_ID = ['Tikus','Kerbau','Macan','Kelinci','Naga','Ular','Kuda','Kambing','Monyet','Ayam','Anjing','Babi'];
+    const SHIO_EMOJI = ['🐭','🐮','🐯','🐰','🐲','🐍','🐴','🐐','🐵','🐔','🐶','🐷'];
+    const ELEMEN_ID = ['Kayu','Kayu','Api','Api','Tanah','Tanah','Logam','Logam','Air','Air'];
+    const ARAH_CIONG = ['Utara','Timur Laut','Timur Laut','Timur','Tenggara','Tenggara','Selatan','Barat Daya','Barat Daya','Barat','Barat Laut','Barat Laut'];
+    const BULAN_HOKKIEN = ['','Cia Gwee','Ji Gwee','Sa Gwee','Si Gwee','Go Gwee','Lak Gwee','Cit Gwee','Puek Gwee','Kauw Gwee','Cap Gwee','Cap It Gwee','Cap Ji Gwee'];
+    const HARI_HOKKIEN = [
+      '','Ce It','Ce Ji','Ce Sa','Ce Si','Ce Go','Ce Lak','Ce Cit','Ce Puek','Ce Kauw','Ce Cap',
+      'Cap It','Cap Ji','Cap Sa','Cap Si','Cap Go','Cap Lak','Cap Cit','Cap Puek','Cap Kauw','Ji Cap',
+      'Ji It','Ji Ji','Ji Sa','Ji Si','Ji Go','Ji Lak','Ji Cit','Ji Puek','Ji Kauw','Sa Cap'
+    ];
+    const HARI_MANDARIN = [
+      '','初一','初二','初三','初四','初五','初六','初七','初八','初九','初十',
+      '十一','十二','十三','十四','十五','十六','十七','十八','十九','二十',
+      '廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'
+    ];
+    const BULAN_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+    const HARI_ID = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+
+    // 12 Traditional Shichen (2-hour blocks) for Jam Baik (吉时)
+    const SHICHEN_LABELS = [
+      { branch: '子', range: '23:00–01:00', name: 'Malam' },
+      { branch: '丑', range: '01:00–03:00', name: 'Dini Hari' },
+      { branch: '寅', range: '03:00–05:00', name: 'Subuh' },
+      { branch: '卯', range: '05:00–07:00', name: 'Pagi Awal' },
+      { branch: '辰', range: '07:00–09:00', name: 'Pagi' },
+      { branch: '巳', range: '09:00–11:00', name: 'Menjelang Siang' },
+      { branch: '午', range: '11:00–13:00', name: 'Siang' },
+      { branch: '未', range: '13:00–15:00', name: 'Siang Sore' },
+      { branch: '申', range: '15:00–17:00', name: 'Sore' },
+      { branch: '酉', range: '17:00–19:00', name: 'Petang' },
+      { branch: '戌', range: '19:00–21:00', name: 'Malam Awal' },
+      { branch: '亥', range: '21:00–23:00', name: 'Malam' },
+    ];
+    // Traditional Qinglong / Auspicious Hour offsets by day earthly branch group (6 auspicious hours per day)
+    const AUSPICIOUS_HOUR_MAP = {
+      0: [0, 1, 3, 6, 8, 9],   // Zi / Wu
+      1: [2, 3, 5, 8, 10, 11], // Chou / Wei
+      2: [0, 1, 4, 5, 7, 10],  // Yin / Shen
+      3: [0, 2, 3, 6, 7, 9],   // Mao / You
+      4: [2, 4, 5, 8, 9, 11],  // Chen / Xu
+      5: [1, 4, 6, 7, 10, 11], // Si / Hai
+    };
+
+    const DAY_OFFICERS = [
+      { han: '建', title: 'Hari Membangun (Jian)', summary: 'Baik untuk memulai hal baru & bepergian', good: ['Sembahyang', 'Memulai usaha', 'Bepergian', 'Bertemu kerabat'], bad: ['Menggali tanah', 'Renovasi besar'] },
+      { han: '除', title: 'Hari Membersihkan (Chu)', summary: 'Sangat baik untuk bersih-bersih & berobat', good: ['Bersih-bersih altar & rumah', 'Berobat / Cek kesehatan', 'Melepas hal kurang baik'], bad: ['Menikah', 'Buka toko baru'] },
+      { han: '满', title: 'Hari Penuh Berkah (Man)', summary: 'Baik untuk syukuran & kumpul keluarga', good: ['Sembahyang syukur', 'Acara keluarga', 'Menandatangani perjanjian'], bad: ['Pindah rumah', 'Operasi / berobat besar'] },
+      { han: '平', title: 'Hari Tenang & Seimbang (Ping)', summary: 'Cocok untuk aktivitas rutin sehari-hari', good: ['Aktivitas rumah tangga', 'Perbaikan ringan', 'Silaturahmi'], bad: ['Keputusan investasi besar', 'Pindah rumah'] },
+      { han: '定', title: 'Hari Mantap (Ding)', summary: 'Baik untuk lamaran, akad, & menabung', good: ['Lamaran / Menikah', 'Menabung / Beli emas', 'Kesepakatan keluarga'], bad: ['Bepergian jauh', 'Perselisihan hukum'] },
+      { han: '执', title: 'Hari Kokoh (Zhi)', summary: 'Baik untuk merapikan rencana & keuangan', good: ['Menata keuangan', 'Memperbaiki rumah', 'Kerja sama'], bad: ['Pindah rumah', 'Bepergian jauh'] },
+      { han: '破', title: 'Hari Hati-Hati (Po)', summary: 'Sebaiknya tunda acara besar & transaksi penting', good: ['Bongkar barang lama', 'Berobat'], bad: ['Menikah', 'Buka usaha', 'Pindah rumah', 'Transaksi besar'] },
+      { han: '危', title: 'Hari Waspada (Wei)', summary: 'Perbanyak doa & hindari aktivitas berisiko', good: ['Sembahyang & berdoa', 'Istirahat di rumah', 'Membuat rencana'], bad: ['Bepergian ke tempat tinggi', 'Buka usaha'] },
+      { han: '成', title: 'Hari Sukses (Cheng)', summary: 'Salah satu hari paling baik untuk acara penting', good: ['Buka usaha / Toko', 'Menikah', 'Pindah rumah', 'Sembahyang syukur'], bad: ['Bertengkar / urusan hukum'] },
+      { han: '收', title: 'Hari Panen (Shou)', summary: 'Baik untuk menerima hasil & menabung', good: ['Menutup transaksi', 'Belanja keperluan rumah', 'Menabung'], bad: ['Meminjamkan uang besar', 'Pemakaman'] },
+      { han: '开', title: 'Hari Terbuka (Kai)', summary: 'Sangat baik untuk pembukaan & silaturahmi', good: ['Grand opening', 'Pindah rumah', 'Sembahyang', 'Bepergian'], bad: ['Menggali tanah', 'Pemakaman'] },
+      { han: '闭', title: 'Hari Istirahat (Bi)', summary: 'Cocok untuk menabung & beristirahat tenang', good: ['Menabung', 'Sembahyang tenang', 'Istirahat keluarga'], bad: ['Buka usaha baru', 'Bepergian jauh', 'Berobat besar'] },
+    ];
+
+    const LUNAR_FESTIVALS = {
+      '1-1':  { name: 'Tahun Baru Imlek (Sin Cia)', type: 'festival', desc: 'Hari pertama tahun baru Imlek & kumpul keluarga besar.', prep: 'Buah jeruk Mandarin, kue keranjang, kue lapis, teh manis, dupa, angpao.' },
+      '1-9':  { name: 'Sembahyang Tuhan Allah (Pai Ti Kong)', type: 'sejit', desc: 'Sembahyang syukur kepada Giok Hong Siang Te (dimulai malam tgl 8 jam 23:00).', prep: 'Tebu sepasang, kue mangkok, mi sua, buah 5 macam, teh, dupa besar.' },
+      '1-15': { name: 'Cap Go Meh (Purnama Pertama)', type: 'festival', desc: 'Penutup rangkaian perayaan Imlek, malam purnama pertama.', prep: 'Lontong Cap Go Meh / onde-onde, buah segar, teh, dupa.' },
+      '2-2':  { name: 'Sejit Hok Tek Ceng Sin (Pek Kong)', type: 'sejit', desc: 'Hari kebesaran Dewa Bumi (Tu Di Gong).', prep: 'Buah segar, kue mangkok, teh, kopi pahit, dupa.' },
+      '2-19': { name: 'Sejit Kwan Im Po Sat (Kelahiran)', type: 'sejit', desc: 'Hari kelahiran Dewi Welas Asih — dianjurkan vegetarian.', prep: 'Buah segar, bunga teratai/sedap malam, air putih/teh, makanan vegetarian.' },
+      '3-23': { name: 'Sejit Mak Co (Tian Shang Sheng Mu)', type: 'sejit', desc: 'Hari kebesaran Dewi Samudra pelindung keselamatan.', prep: 'Buah segar, kue tradisional, teh, bunga, dupa.' },
+      '5-5':  { name: 'Festival Peh Cun (Hari Bakcang)', type: 'festival', desc: 'Sembahyang siang hari & makan bakcang bersama keluarga.', prep: 'Bakcang, kue cang, buah segar, teh, air daun paku/bunga.' },
+      '6-19': { name: 'Sejit Kwan Im Po Sat (Penerangan)', type: 'sejit', desc: 'Peringatan Kwan Im mencapai penerangan sempurna (vegetarian).', prep: 'Buah segar, bunga, air teh, hidangan vegetarian.' },
+      '6-24': { name: 'Sejit Kwan Kong (Kwan Seng Te Kun)', type: 'sejit', desc: 'Hari kebesaran Dewa Keadilan & Perlindungan.', prep: 'Buah segar, teh, kue tradisional, dupa.' },
+      '7-15': { name: 'Sembahyang Cioko / Ulambana', type: 'festival', desc: 'Bulan penghormatan leluhur & berbagi kasih.', prep: 'Hidangan kesukaan leluhur, buah segar, kue, kertas sembahyang, dupa.' },
+      '8-15': { name: 'Festival Tiong Ciu (Kue Bulan)', type: 'festival', desc: 'Sembahyang bulan purnama & makan kue bulan bersama.', prep: 'Kue bulan (Mooncake), jeruk bali / pomelo, buah segar, teh hangat.' },
+      '9-9':  { name: 'Festival Tiong Yang', type: 'festival', desc: 'Hari penghormatan kepada orang tua & sesepuh.', prep: 'Teh krisan, kue tradisional, buah segar.' },
+      '9-19': { name: 'Sejit Kwan Im Po Sat (Nirwana)', type: 'sejit', desc: 'Peringatan Kwan Im mencapai Nirwana (vegetarian).', prep: 'Buah segar, bunga, air teh, makanan vegetarian.' },
+      '12-24':{ name: 'Mengantar Dewa Dapur (Sang Ang)', type: 'sejit', desc: 'Sembahyang mengantar Dewa Dapur naik ke langit.', prep: 'Kue manis / kue keranjang, buah jeruk, teh manis, dupa.' },
+      '12-30':{ name: 'Malam Tutup Tahun (Sa Cap Meh)', type: 'festival', desc: 'Sembahyang leluhur & makan malam keluarga menjelang Imlek.', prep: 'Hidangan makan malam lengkap, buah segar, kue keranjang, dupa.' },
+    };
+
+    const SOLAR_FESTIVALS = {
+      '4-5':  { name: 'Sembahyang Ceng Beng (Qingming)', type: 'festival', desc: 'Ziarah & membersihkan makam leluhur.', prep: 'Bunga segar, buah, hidangan kesukaan leluhur, kertas sembahyang, dupa.' },
+      '12-22':{ name: 'Sembahyang Tang Cek (Hari Onde)', type: 'festival', desc: 'Hari makan ronde/onde warna-warni bersama keluarga.', prep: 'Onde/ronde manis warna merah & putih, buah segar, teh, dupa.' },
+    };
+
+    const fmtEnLunar = new Intl.DateTimeFormat('en-u-ca-chinese', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'Asia/Shanghai' });
+    const fmtZhLunar = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Shanghai' });
+
+    function toIso(y, m, d) {
+      return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    }
+    function parseIso(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      return { y, m, d };
+    }
+    function addDays(iso, delta) {
+      const { y, m, d } = parseIso(iso);
+      const dt = new Date(Date.UTC(y, m - 1, d + delta));
+      return toIso(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+    }
+    function getJdn(y, m, d) {
+      const a = Math.floor((14 - m) / 12);
+      const y2 = y + 4800 - a;
+      const m2 = m + 12 * a - 3;
+      return d + Math.floor((153 * m2 + 2) / 5) + 365 * y2 + Math.floor(y2 / 4) - Math.floor(y2 / 100) + Math.floor(y2 / 400) - 32045;
+    }
+
+    const lunarCache = new Map();
+    function getLunarInfo(iso) {
+      if (lunarCache.has(iso)) return lunarCache.get(iso);
+      const { y, m, d } = parseIso(iso);
+      const dt = new Date(`${iso}T12:00:00+08:00`);
+      const enParts = fmtEnLunar.formatToParts(dt);
+      const zhParts = fmtZhLunar.formatToParts(dt);
+
+      const rawMonth = enParts.find(p => p.type === 'month')?.value || '1';
+      const isLeap = rawMonth.includes('bis');
+      const lunarMonth = parseInt(rawMonth, 10);
+      const lunarDay = parseInt(enParts.find(p => p.type === 'day')?.value || '1', 10);
+      const lunarYear = parseInt(enParts.find(p => p.type === 'relatedYear')?.value || String(y), 10);
+      const yearGanZhi = zhParts.find(p => p.type === 'yearName')?.value || '';
+      const zhMonth = zhParts.find(p => p.type === 'month')?.value || '';
+
+      const yearIdx = ((lunarYear - 4) % 60 + 60) % 60;
+      const yearStemIdx = yearIdx % 10;
+      const yearBranchIdx = yearIdx % 12;
+
+      const jdn = getJdn(y, m, d);
+      const dayIdx = ((jdn + 49) % 60 + 60) % 60;
+      const dayStemIdx = dayIdx % 10;
+      const dayBranchIdx = dayIdx % 12;
+      const ciongBranchIdx = (dayBranchIdx + 6) % 12;
+
+      const monthBranchIdx = (lunarMonth + 1) % 12;
+      const officer = DAY_OFFICERS[(dayBranchIdx - monthBranchIdx + 12) % 12];
+
+      // Auspicious daytime hours (05:00 - 21:00 prioritized for Amah/Ibu-ibu)
+      const goodHourIdxs = AUSPICIOUS_HOUR_MAP[dayBranchIdx % 6];
+      const goodHours = goodHourIdxs.map(i => SHICHEN_LABELS[i]).filter(h => !h.range.startsWith('23:') && !h.range.startsWith('01:'));
+
+      const isCeIt = lunarDay === 1;
+      const isCapGo = lunarDay === 15;
+
+      const festivals = [];
+      const lunarKey = `${lunarMonth}-${lunarDay}`;
+      if (!isLeap && LUNAR_FESTIVALS[lunarKey]) festivals.push(LUNAR_FESTIVALS[lunarKey]);
+      const solarKey = `${m}-${d}`;
+      if (SOLAR_FESTIVALS[solarKey]) festivals.push(SOLAR_FESTIVALS[solarKey]);
+
+      const hokkienMonth = (isLeap ? 'Kabisat ' : '') + (BULAN_HOKKIEN[lunarMonth] || `Bulan ${lunarMonth}`);
+      const hokkienDay = HARI_HOKKIEN[lunarDay] || `Tgl ${lunarDay}`;
+
+      // Practical preparation hint for Ce It / Cap Go / Festivals
+      let prepNote = '';
+      if (festivals.length > 0 && festivals[0].prep) {
+        prepNote = festivals[0].prep;
+      } else if (isCeIt) {
+        prepNote = 'Sembahyang Ce It (Tgl 1): Siapkan buah segar, teh manis/air putih, dan dupa pagi hari.';
+      } else if (isCapGo) {
+        prepNote = 'Sembahyang Cap Go (Tgl 15): Purnama bulan Imlek — siapkan buah, kue, teh, dan jadwal vegetarian bila menjalani.';
+      }
+
+      const info = {
+        iso, y, m, d,
+        weekday: new Date(Date.UTC(y, m - 1, d)).getUTCDay(),
+        lunarYear, lunarMonth, lunarDay, isLeap,
+        yearGanZhi: yearGanZhi || (STEMS[yearStemIdx] + BRANCHES[yearBranchIdx]),
+        yearShio: SHIO_ID[yearBranchIdx],
+        yearShioEmoji: SHIO_EMOJI[yearBranchIdx],
+        yearElement: ELEMEN_ID[yearStemIdx],
+        zhMonth,
+        zhDay: HARI_MANDARIN[lunarDay] || `${lunarDay}日`,
+        hokkienMonth,
+        hokkienDay,
+        hokkienFull: `${hokkienMonth} ${hokkienDay}`,
+        fullLunarId: `${isLeap ? 'Bulan Ganda ' : 'Bulan '}${lunarMonth} Tanggal ${lunarDay}`,
+        shortCellLabel: isCeIt ? 'Ce It' : isCapGo ? 'Cap Go' : `Tgl ${lunarDay}`,
+        dayGanZhi: STEMS[dayStemIdx] + BRANCHES[dayBranchIdx],
+        dayShio: SHIO_ID[dayBranchIdx],
+        dayShioEmoji: SHIO_EMOJI[dayBranchIdx],
+        dayElement: ELEMEN_ID[dayStemIdx],
+        ciongShio: SHIO_ID[ciongBranchIdx],
+        ciongShioEmoji: SHIO_EMOJI[ciongBranchIdx],
+        ciongArah: ARAH_CIONG[ciongBranchIdx],
+        officer,
+        goodHours,
+        isCeIt,
+        isCapGo,
+        festivals,
+        prepNote
+      };
+      lunarCache.set(iso, info);
+      return info;
+    }
+
+    function fmtGregFull(iso) {
+      const { y, m, d } = parseIso(iso);
+      const wd = HARI_ID[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+      return `${wd}, ${d} ${BULAN_ID[m - 1]} ${y}`;
+    }
+
+    // =========================================================================
+    // 2. STATE & DEFAULT REMINDERS
+    // =========================================================================
+    const TODAY_ISO = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+    const STORAGE_KEY = 'imlekku_amah_v2';
+
+    const DEFAULT_RECIPIENTS = [
+      { id: 'r_self', name: 'Amah / Ibu (Saya)', phone: '6281234567890' },
+      { id: 'r_anak', name: 'Anak', phone: '6281398765432' },
+      { id: 'r_suami', name: 'Papa / Suami', phone: '6281122334455' },
+    ];
+
+    const DEFAULT_REMINDERS = [
+      {
+        id: 'rem_ceit',
+        title: 'Sembahyang Ce It (Tgl 1 Imlek)',
+        calendarType: 'lunar',
+        recurrence: 'monthly',
+        lunarMonth: 1,
+        lunarDay: 1,
+        leapPolicy: 'both',
+        leadDays: 1,
+        slots: ['07:00', '13:00', '17:00'],
+        recipientIds: ['r_self', 'r_anak'],
+        note: 'Siapkan buah segar (jeruk/apel), teh manis, dan dupa untuk sembahyang pagi.',
+        active: true
+      },
+      {
+        id: 'rem_capgo',
+        title: 'Sembahyang Cap Go (Tgl 15 Imlek)',
+        calendarType: 'lunar',
+        recurrence: 'monthly',
+        lunarMonth: 1,
+        lunarDay: 15,
+        leapPolicy: 'both',
+        leadDays: 1,
+        slots: ['07:00', '13:00', '17:00'],
+        recipientIds: ['r_self', 'r_anak', 'r_suami'],
+        note: 'Purnama bulan Imlek — sembahyang & menu vegetarian hari ini.',
+        active: true
+      },
+      {
+        id: 'rem_ultah_hari_ini',
+        title: 'Ulang Tahun Imlek Cucu (Bln 11 Tgl 5)',
+        calendarType: 'lunar',
+        recurrence: 'yearly',
+        lunarMonth: 11,
+        lunarDay: 5,
+        leapPolicy: 'normal_only',
+        leadDays: 1,
+        slots: ['07:00', '13:00', '17:00'],
+        recipientIds: ['r_self', 'r_anak'],
+        note: 'Masak mi panjang umur & telur merah, telepon ucapkan selamat!',
+        active: true
+      },
+      {
+        id: 'rem_tangcek',
+        title: 'Sembahyang Tang Cek (Hari Onde)',
+        calendarType: 'gregorian',
+        recurrence: 'yearly',
+        gregDate: '2026-12-22',
+        leadDays: 1,
+        slots: ['07:00', '13:00', '17:00'],
+        recipientIds: ['r_self', 'r_anak'],
+        note: 'Beli / buat ronde onde warna merah & putih untuk sembahyang pagi.',
+        active: true
+      }
+    ];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return {
+        fontScale: 'font-normal',
+        lunarStyle: 'id',
+        recipients: DEFAULT_RECIPIENTS,
+        reminders: DEFAULT_REMINDERS,
+        dailyStatus: {},
+        cost: { utility: 0, service: 0 }
+      };
+    }
+
+    let state = loadState();
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    let viewYear = parseIso(TODAY_ISO).y;
+    let viewMonth = parseIso(TODAY_ISO).m;
+    let selectedIso = TODAY_ISO;
+    let simDateIso = TODAY_ISO;
+    let festFilter = 'all';
+    let simChat = [];
+    let simLogs = [];
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    // =========================================================================
+    // 3. REMINDER MATCHER
+    // =========================================================================
+    function matchesExactDate(rem, iso) {
+      if (!rem.active) return false;
+      const info = getLunarInfo(iso);
+      if (rem.calendarType === 'lunar') {
+        if (info.isLeap && rem.leapPolicy === 'normal_only') return false;
+        if (!info.isLeap && rem.leapPolicy === 'leap_only') return false;
+        if (rem.recurrence === 'monthly') return info.lunarDay === Number(rem.lunarDay);
+        return info.lunarMonth === Number(rem.lunarMonth) && info.lunarDay === Number(rem.lunarDay);
+      }
+      const target = parseIso(rem.gregDate);
+      if (rem.recurrence === 'once') return iso === rem.gregDate;
+      if (rem.recurrence === 'yearly') return info.m === target.m && info.d === target.d;
+      return info.d === target.d;
+    }
+
+    function getRemindersForDate(iso) {
+      const hits = [];
+      for (const rem of state.reminders) {
+        if (!rem.active) continue;
+        if (matchesExactDate(rem, iso)) {
+          hits.push({ reminder: rem, badge: 'Hari-H', isLead: false });
+        } else if (rem.leadDays > 0) {
+          const futureIso = addDays(iso, rem.leadDays);
+          if (matchesExactDate(rem, futureIso)) {
+            hits.push({ reminder: rem, badge: `Persiapan H-${rem.leadDays} (Besok)`, isLead: true });
+          }
+        }
+      }
+      return hits;
+    }
+
+    function getStatus(iso, remId) {
+      const k = `${iso}__${remId}`;
+      if (!state.dailyStatus[k]) state.dailyStatus[k] = { stoppedToday: false, sentSlots: [] };
+      return state.dailyStatus[k];
+    }
+
+    // =========================================================================
+    // 4. RENDER HEADER & FONT SIZE
+    // =========================================================================
+    function applyFontScale(scale) {
+      state.fontScale = scale;
+      document.documentElement.classList.remove('font-normal', 'font-large', 'font-xlarge');
+      document.documentElement.classList.add(scale);
+      document.querySelectorAll('.btn-font').forEach(btn => {
+        const active = btn.dataset.font === scale;
+        btn.classList.toggle('brand-red-bg', active);
+        btn.classList.toggle('bg-[var(--card)]', !active);
+      });
+      saveState();
+    }
+
+    function renderHeader() {
+      const today = getLunarInfo(TODAY_ISO);
+      document.getElementById('header-subtitle').textContent =
+        `Hari ini ${fmtGregFull(TODAY_ISO)} • Imlek ${today.fullLunarId} (${today.hokkienFull})`;
+
+      // Find nearest Ce It / Cap Go / Major Festival
+      let cursor = TODAY_ISO;
+      let nextSpecial = null;
+      for (let i = 0; i <= 35; i++) {
+        const ci = getLunarInfo(cursor);
+        if (ci.festivals.length > 0) {
+          nextSpecial = { days: i, label: ci.festivals[0].name.split('(')[0].trim(), date: `${ci.d} ${BULAN_ID[ci.m - 1]}` };
+          break;
+        }
+        if (ci.isCeIt || ci.isCapGo) {
+          nextSpecial = { days: i, label: ci.isCeIt ? 'Sembahyang Ce It' : 'Sembahyang Cap Go', date: `${ci.d} ${BULAN_ID[ci.m - 1]}` };
+          break;
+        }
+        cursor = addDays(cursor, 1);
+      }
+
+      const nextEl = document.getElementById('header-next-prayer');
+      if (nextSpecial) {
+        nextEl.textContent = nextSpecial.days === 0
+          ? `🏮 Hari ini: ${nextSpecial.label}`
+          : `⏳ ${nextSpecial.days} hari lagi: ${nextSpecial.label} (${nextSpecial.date})`;
+      }
+    }
+
+    // =========================================================================
+    // 5. RENDER MODERN TEAR-OFF SHEET (LEMBAR KALENDER SOBEK) & MONTHLY GRID
+    // =========================================================================
+    function renderTearOffSheet() {
+      const info = getLunarInfo(selectedIso);
+      const card = document.getElementById('tearoff-card');
+
+      const specialBadge = info.festivals.length > 0
+        ? `<div class="inline-block px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold mt-2">🏮 ${info.festivals[0].name}</div>`
+        : info.isCeIt
+        ? `<div class="inline-block px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold mt-2">🙏 Hari Sembahyang Ce It (Tanggal 1 Imlek)</div>`
+        : info.isCapGo
+        ? `<div class="inline-block px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold mt-2">🌕 Hari Sembahyang Cap Go (Tanggal 15 Imlek)</div>`
+        : '';
+
+      const prepSection = info.prepNote
+        ? `<div class="p-3.5 rounded-xl brand-gold-soft space-y-1">
+            <div class="text-xs font-bold uppercase tracking-wide">🧺 Catatan Persiapan Sembahyang</div>
+            <div class="text-sm text-[var(--foreground)] leading-relaxed">${info.prepNote}</div>
+          </div>`
+        : '';
+
+      card.innerHTML = `
+        <!-- Classic Red Tear-Off Header -->
+        <div class="tearoff-top px-5 py-4 text-center space-y-1">
+          <div class="flex items-center justify-between text-xs opacity-90">
+            <span>${BULAN_ID[info.m - 1]} ${info.y}</span>
+            <span>Tahun ${info.yearShioEmoji} ${info.yearShio} ${info.yearElement} (${info.yearGanZhi}年)</span>
+          </div>
+          <div class="text-5xl font-extrabold tracking-tight leading-none pt-1">${info.d}</div>
+          <div class="text-base font-bold">${HARI_ID[info.weekday]}</div>
+          <div class="pt-2 mt-2 border-t border-white/25">
+            <div class="text-sm sm:text-base font-bold">Imlek: ${info.fullLunarId}</div>
+            <div class="text-xs opacity-95 mt-0.5">${info.hokkienFull} • ${info.zhMonth}</div>
+          </div>
+          ${specialBadge}
+        </div>
+
+        <!-- Clean, Structured Tong Shu Details -->
+        <div class="p-4 sm:p-5 space-y-4">
+          ${prepSection}
+
+          <!-- Shio Hari & Ciong -->
+          <div class="grid grid-cols-2 gap-2.5 text-sm">
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-xs text-[var(--muted-foreground)]">Shio &amp; Elemen Hari</div>
+              <div class="font-bold mt-0.5">${info.dayShioEmoji} ${info.dayShio} ${info.dayElement}</div>
+              <div class="text-xs text-[var(--muted-foreground)]">Pilar: ${info.dayGanZhi}</div>
+            </div>
+            <div class="p-3 rounded-xl brand-red-soft">
+              <div class="text-xs opacity-90">Perhatian Ciong Hari Ini</div>
+              <div class="font-bold mt-0.5">${info.ciongShioEmoji} Ciong Shio ${info.ciongShio}</div>
+              <div class="text-xs opacity-90">Hindari arah ${info.ciongArah}</div>
+            </div>
+          </div>
+
+          <!-- Hari Baik / Kurang Baik (Tong Shu) -->
+          <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5">
+            <div>
+              <div class="text-sm font-bold">${info.officer.han} • ${info.officer.title}</div>
+              <div class="text-xs text-[var(--muted-foreground)]">${info.officer.summary}</div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-xs sm:text-sm">
+              <div class="p-2.5 rounded-lg brand-jade-soft">
+                <div class="font-bold mb-1">✅ Cocok Dilakukan</div>
+                <ul class="space-y-0.5 text-[var(--foreground)] list-disc list-inside">
+                  ${info.officer.good.map(g => `<li>${g}</li>`).join('')}
+                </ul>
+              </div>
+              <div class="p-2.5 rounded-lg brand-red-soft">
+                <div class="font-bold mb-1">⚠️ Sebaiknya Dihindari</div>
+                <ul class="space-y-0.5 text-[var(--foreground)] list-disc list-inside">
+                  ${info.officer.bad.map(b => `<li>${b}</li>`).join('')}
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Jam Baik (吉时) -->
+          <div class="space-y-2">
+            <div class="text-sm font-bold">⏰ Jam Baik Hari Ini (Untuk Sembahyang / Keluar Rumah)</div>
+            <div class="flex flex-wrap gap-2">
+              ${info.goodHours.map(h => `
+                <span class="px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs font-semibold">
+                  ${h.range} <span class="font-normal text-[var(--muted-foreground)]">(${h.name})</span>
+                </span>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Reminders on selected date
+      const hits = getRemindersForDate(selectedIso);
+      const box = document.getElementById('day-reminders-box');
+      if (hits.length === 0) {
+        box.innerHTML = `<div class="p-3 rounded-xl bg-[var(--background)] border border-dashed border-[var(--border)] text-xs sm:text-sm text-[var(--muted-foreground)]">Belum ada pengingat WA pada tanggal ini.</div>`;
+      } else {
+        box.innerHTML = hits.map(h => {
+          const st = getStatus(selectedIso, h.reminder.id);
+          return `
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-start justify-between gap-3">
+              <div class="space-y-0.5">
+                <div class="text-sm font-bold">${h.reminder.title}</div>
+                <div class="text-xs text-[var(--muted-foreground)]">${h.badge} • Kirim jam ${h.reminder.slots.join(', ')}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${st.stoppedToday ? 'brand-jade-soft' : 'brand-gold-soft'}">
+                ${st.stoppedToday ? 'Sudah Di-stop ✓' : 'Aktif'}
+              </span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderMonthlyCalendar() {
+      document.getElementById('cal-month-heading').textContent = `${BULAN_ID[viewMonth - 1]} ${viewYear}`;
+      const firstInfo = getLunarInfo(toIso(viewYear, viewMonth, 1));
+      const daysInMonth = new Date(Date.UTC(viewYear, viewMonth, 0)).getUTCDate();
+      const lastInfo = getLunarInfo(toIso(viewYear, viewMonth, daysInMonth));
+      document.getElementById('cal-lunar-range').textContent =
+        `Imlek Bln ${firstInfo.lunarMonth} – Bln ${lastInfo.lunarMonth} • Tahun ${firstInfo.yearShio}`;
+
+      const grid = document.getElementById('cal-grid');
+      grid.innerHTML = '';
+
+      const firstWd = new Date(Date.UTC(viewYear, viewMonth - 1, 1)).getUTCDay();
+      for (let i = 0; i < firstWd; i++) {
+        const blank = document.createElement('div');
+        blank.className = 'min-h-[76px] rounded-xl opacity-25';
+        grid.appendChild(blank);
+      }
+
+      const monthHighlights = [];
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = toIso(viewYear, viewMonth, d);
+        const info = getLunarInfo(iso);
+        const hits = getRemindersForDate(iso);
+        const isToday = iso === TODAY_ISO;
+        const isSel = iso === selectedIso;
+
+        if (info.isCeIt) monthHighlights.push({ iso, label: 'Sembahyang Ce It (Tgl 1 Imlek)', badge: 'Ce It', cls: 'brand-red-soft' });
+        if (info.isCapGo) monthHighlights.push({ iso, label: 'Sembahyang Cap Go (Tgl 15 Imlek)', badge: 'Cap Go', cls: 'brand-gold-soft' });
+        for (const f of info.festivals) {
+          monthHighlights.push({ iso, label: f.name, badge: f.type === 'sejit' ? 'Sejit' : 'Hari Raya', cls: 'brand-primary-soft' });
+        }
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `cal-cell text-left p-1.5 sm:p-2 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-between cursor-pointer ${isToday ? 'is-today' : ''} ${isSel ? 'is-selected' : ''}`;
+
+        const style = state.lunarStyle || 'id';
+        const blnTag = info.isLeap ? `Bln ${info.lunarMonth}*` : `Bln ${info.lunarMonth}`;
+        let primaryLunar = '';
+        let subLunar = '';
+
+        if (style === 'hokkien') {
+          primaryLunar = info.hokkienDay;
+          subLunar = info.isCeIt ? info.hokkienMonth : blnTag;
+        } else if (style === 'hanzi') {
+          primaryLunar = info.isCeIt ? info.zhMonth : info.zhDay;
+          subLunar = info.isCeIt ? '初一' : info.isCapGo ? 'Cap Go' : info.zhMonth;
+        } else {
+          // Default: Tulis jelas Indonesia (tanpa garis miring 11/5)
+          primaryLunar = info.isCeIt ? 'Ce It' : info.isCapGo ? 'Cap Go' : `Tgl ${info.lunarDay}`;
+          subLunar = blnTag;
+        }
+
+        let tagClass = 'text-[var(--foreground)] font-semibold';
+        if (info.isCeIt) tagClass = 'brand-red-soft px-1.5 py-0.5 rounded-md font-bold';
+        else if (info.isCapGo) tagClass = 'brand-gold-soft px-1.5 py-0.5 rounded-md font-bold';
+        else if (info.festivals.length > 0) tagClass = 'brand-primary-soft px-1.5 py-0.5 rounded-md font-semibold';
+
+        const subLineHtml = info.festivals.length > 0
+          ? `<div class="text-[11px] font-semibold truncate text-[var(--error)] mt-0.5">${info.festivals[0].name.split('(')[0].replace('Sembahyang ','').trim()}</div>`
+          : `<div class="text-[11px] leading-tight text-[var(--muted-foreground)] truncate mt-0.5">${subLunar}</div>`;
+
+        btn.innerHTML = `
+          <div class="flex items-start justify-between w-full gap-1">
+            <span class="text-sm sm:text-base font-bold leading-none ${info.weekday === 0 ? 'text-[var(--error)]' : ''}">${d}</span>
+            ${hits.length > 0 ? `<span class="w-2.5 h-2.5 rounded-full bg-[var(--success)] shrink-0" title="Ada pengingat WA"></span>` : ''}
+          </div>
+          <div class="w-full overflow-hidden mt-1">
+            <div class="text-xs leading-tight inline-block max-w-full truncate ${tagClass}">${primaryLunar}</div>
+            ${subLineHtml}
+          </div>
+        `;
+
+        btn.addEventListener('click', () => {
+          selectedIso = iso;
+          renderMonthlyCalendar();
+          renderTearOffSheet();
+        });
+        grid.appendChild(btn);
+      }
+
+      // Render Month Highlights cleanly
+      const hlBox = document.getElementById('month-highlights');
+      if (monthHighlights.length === 0) {
+        hlBox.innerHTML = `<div class="text-[var(--muted-foreground)]">Tidak ada hari besar khusus di bulan ini.</div>`;
+      } else {
+        hlBox.innerHTML = monthHighlights.map(item => {
+          const p = parseIso(item.iso);
+          return `
+            <button type="button" data-jump-iso="${item.iso}"
+              class="btn-jump-hl text-left p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] hover:border-[var(--error)] flex items-center justify-between gap-2 cursor-pointer">
+              <div class="min-w-0">
+                <div class="font-bold truncate">${item.label}</div>
+                <div class="text-xs text-[var(--muted-foreground)]">${p.d} ${BULAN_ID[p.m - 1]} ${p.y}</div>
+              </div>
+              <span class="px-2 py-0.5 rounded-md text-xs font-semibold shrink-0 ${item.cls}">${item.badge}</span>
+            </button>
+          `;
+        }).join('');
+
+        hlBox.querySelectorAll('.btn-jump-hl').forEach(b => {
+          b.addEventListener('click', () => {
+            selectedIso = b.dataset.jumpIso;
+            renderMonthlyCalendar();
+            renderTearOffSheet();
+          });
+        });
+      }
+    }
+
+    // =========================================================================
+    // 6. RENDER REMINDER MANAGER (AMAH-FRIENDLY CARDS + TOGGLE SWITCH)
+    // =========================================================================
+    function renderFamilyChips() {
+      const wrap = document.getElementById('f-recipients');
+      wrap.innerHTML = state.recipients.map((r, i) => `
+        <label class="btn-tap inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] cursor-pointer font-medium">
+          <input type="checkbox" name="recipients" value="${r.id}" ${i === 0 ? 'checked' : ''} class="accent-[var(--error)] w-4 h-4" />
+          <span>${r.name}</span>
+        </label>
+      `).join('');
+    }
+
+    function renderRemindersList() {
+      const box = document.getElementById('reminders-list');
+      if (state.reminders.length === 0) {
+        box.innerHTML = `<div class="p-6 text-center rounded-xl bg-[var(--background)] border border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">Belum ada pengingat. Gunakan tombol "Tambah Cepat" di atas atau form di samping.</div>`;
+        return;
+      }
+
+      box.innerHTML = state.reminders.map(rem => {
+        const names = rem.recipientIds
+          .map(id => state.recipients.find(r => r.id === id)?.name)
+          .filter(Boolean).join(', ');
+
+        const jadwalText = rem.calendarType === 'lunar'
+          ? (rem.recurrence === 'monthly'
+              ? `Setiap Tanggal ${rem.lunarDay} Bulan Imlek`
+              : `${rem.recurrence === 'yearly' ? 'Setiap Tahun' : 'Sekali'} • Imlek Bulan ${rem.lunarMonth} Tanggal ${rem.lunarDay}`)
+          : `${rem.recurrence === 'yearly' ? 'Setiap Tahun' : 'Sekali'} • Tanggal Masehi ${rem.gregDate}`;
+
+        return `
+          <div class="p-4 rounded-2xl bg-[var(--background)] border border-[var(--border)] space-y-2.5 ${rem.active ? '' : 'opacity-60'}">
+            <div class="flex items-start justify-between gap-3">
+              <div class="space-y-1">
+                <div class="text-base font-bold leading-snug">${rem.title}</div>
+                <div class="text-xs sm:text-sm text-[var(--muted-foreground)]">
+                  📅 ${jadwalText}${rem.leadDays > 0 ? ` • + Pengingat Persiapan H-${rem.leadDays}` : ''}
+                </div>
+              </div>
+              <!-- Easy visual ON/OFF switch -->
+              <button type="button" data-toggle-id="${rem.id}" aria-label="Aktif atau matikan pengingat"
+                class="btn-toggle-rem switch-track shrink-0 cursor-pointer ${rem.active ? 'switch-on bg-[var(--success)]' : 'bg-[var(--border)]'}">
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm pt-2 border-t border-[var(--border)]">
+              <span>⏰ Jam WA: <strong>${rem.slots.join(' · ')}</strong></span>
+              <span>👨‍👩‍👧 Untuk: <strong>${names || 'Saya'}</strong></span>
+            </div>
+
+            ${rem.note ? `<div class="text-xs sm:text-sm text-[var(--muted-foreground)] bg-[var(--card)] px-3 py-2 rounded-xl border border-[var(--border)]">📝 ${rem.note}</div>` : ''}
+
+            <div class="flex justify-end pt-1">
+              <button type="button" data-del-id="${rem.id}" class="btn-del-rem text-xs font-semibold text-[var(--error)] hover:underline cursor-pointer">
+                Hapus Pengingat
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      box.querySelectorAll('.btn-toggle-rem').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const r = state.reminders.find(x => x.id === btn.dataset.toggleId);
+          if (r) {
+            r.active = !r.active;
+            saveState();
+            refreshAll();
+            showToast(r.active ? 'Pengingat diaktifkan ✓' : 'Pengingat dimatikan sementara');
+          }
+        });
+      });
+
+      box.querySelectorAll('.btn-del-rem').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.reminders = state.reminders.filter(x => x.id !== btn.dataset.delId);
+          saveState();
+          refreshAll();
+          showToast('Pengingat dihapus');
+        });
+      });
+    }
+
+    // =========================================================================
+    // 7. WHATSAPP SIMULATOR (WARM AMAH COPY + BIG STOP BUTTON)
+    // =========================================================================
+    function addTechLog(line) {
+      const ts = new Date().toTimeString().slice(0, 8);
+      simLogs.unshift(`[${ts}] ${line}`);
+      if (simLogs.length > 25) simLogs.pop();
+    }
+
+    function renderSimPanel() {
+      const info = getLunarInfo(simDateIso);
+      const hits = getRemindersForDate(simDateIso);
+
+      document.querySelectorAll('.sim-date-btn').forEach(btn => {
+        const active = btn.dataset.simDate === simDateIso;
+        btn.classList.toggle('brand-red-soft', active);
+      });
+
+      document.getElementById('sim-date-banner').innerHTML =
+        `<div class="font-bold">${fmtGregFull(simDateIso)}</div>
+         <div class="text-[var(--muted-foreground)] mt-0.5">Imlek ${info.fullLunarId} (${info.hokkienFull}) • <strong>${hits.length} jadwal pengingat</strong></div>`;
+
+      const statusBox = document.getElementById('sim-status-cards');
+      if (hits.length === 0) {
+        statusBox.innerHTML = `<div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]">Tidak ada pengingat di tanggal ini.</div>`;
+      } else {
+        statusBox.innerHTML = hits.map(h => {
+          const st = getStatus(simDateIso, h.reminder.id);
+          return `
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-semibold truncate">${h.reminder.title}</div>
+                <div class="text-xs text-[var(--muted-foreground)]">${h.badge} • Sudah kirim: ${st.sentSlots.length ? st.sentSlots.join(', ') : 'Belum'}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg text-xs font-bold shrink-0 ${st.stoppedToday ? 'brand-jade-soft' : 'brand-gold-soft'}">
+                ${st.stoppedToday ? 'Di-stop ✓' : 'Menunggu'}
+              </span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Owner cost details
+      document.getElementById('cost-utility').textContent = state.cost.utility;
+      document.getElementById('cost-service').textContent = state.cost.service;
+      document.getElementById('cost-idr').textContent = `Rp ${(state.cost.utility * 357).toLocaleString('id-ID')}`;
+      if (simLogs.length) {
+        document.getElementById('sim-tech-log').innerHTML = simLogs.map(l => `<div>${l}</div>`).join('');
+      }
+    }
+
+    function renderWaStream() {
+      const stream = document.getElementById('wa-stream');
+      if (simChat.length === 0) {
+        stream.innerHTML = `
+          <div class="text-center py-10 px-4">
+            <div class="inline-block max-w-sm p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] text-sm text-[var(--muted-foreground)] space-y-1.5">
+              <div class="text-base font-bold text-[var(--foreground)]">👋 Siap Mencoba Pengingat WA</div>
+              <div>Tekan tombol <strong>🌅 07:00 Pagi</strong> di sebelah kiri untuk melihat bentuk pesan WhatsApp yang akan diterima Amah / Ibu.</div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      stream.innerHTML = simChat.map((m, idx) => {
+        if (m.dir === 'system') {
+          return `<div class="text-center"><span class="inline-block text-xs px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">${m.text}</span></div>`;
+        }
+        if (m.dir === 'out') {
+          return `
+            <div class="flex justify-end">
+              <div class="wa-out rounded-2xl rounded-tr-none px-4 py-2.5 max-w-[85%] text-sm space-y-1">
+                <div class="whitespace-pre-line font-medium">${m.text}</div>
+                <div class="text-xs text-[var(--muted-foreground)] text-right">${m.time} ✓✓</div>
+              </div>
+            </div>
+          `;
+        }
+
+        const buttonsHtml = m.buttons && m.buttons.length
+          ? `<div class="pt-3 mt-3 border-t border-[var(--border)] space-y-2">
+              ${m.buttons.map(b => `
+                <button type="button" data-idx="${idx}" data-payload="${b.payload}" data-label="${b.label}"
+                  ${m.disabled ? 'disabled' : ''}
+                  class="btn-wa-action btn-tap w-full py-2.5 px-3 rounded-xl text-sm font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${b.primary ? 'brand-jade-soft' : 'bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]'}">
+                  ${b.label}
+                </button>
+              `).join('')}
+            </div>`
+          : '';
+
+        return `
+          <div class="flex justify-start">
+            <div class="wa-in rounded-2xl rounded-tl-none px-4 py-3 max-w-[92%] text-sm space-y-1 shadow-sm">
+              <div class="whitespace-pre-line leading-relaxed">${m.text}</div>
+              ${buttonsHtml}
+              <div class="text-xs text-[var(--muted-foreground)] text-right pt-1">${m.time}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      stream.querySelectorAll('.btn-wa-action').forEach(btn => {
+        btn.addEventListener('click', () => {
+          onWaButtonTap(Number(btn.dataset.idx), btn.dataset.payload, btn.dataset.label);
+        });
+      });
+      stream.scrollTop = stream.scrollHeight;
+    }
+
+    function triggerWaSlot(slot) {
+      const info = getLunarInfo(simDateIso);
+      const hits = getRemindersForDate(simDateIso);
+      const digest = document.getElementById('sim-digest').checked;
+
+      const eligible = [];
+      for (const h of hits) {
+        const st = getStatus(simDateIso, h.reminder.id);
+        if (!h.reminder.slots.includes(slot)) continue;
+        if (st.stoppedToday) {
+          addTechLog(`SKIP ${slot} "${h.reminder.title}" (sudah di-stop hari ini)`);
+          continue;
+        }
+        if (st.sentSlots.includes(slot)) {
+          addTechLog(`SKIP ${slot} "${h.reminder.title}" (sudah terkirim)`);
+          continue;
+        }
+        eligible.push(h);
+      }
+
+      if (eligible.length === 0) {
+        simChat.push({
+          dir: 'system',
+          text: `⏰ Jam ${slot} WIB — Tidak ada pesan dikirim karena pengingat hari ini sudah dihentikan (Stop) atau sudah terkirim.`
+        });
+        renderWaStream();
+        renderSimPanel();
+        return;
+      }
+
+      const sapaan = slot === '07:00' ? 'Selamat Pagi Ibu / Amah 🙏🌅'
+                   : slot === '13:00' ? 'Selamat Siang Ibu / Amah 🙏☀️'
+                   : 'Selamat Sore Ibu / Amah 🙏🌇';
+
+      if (digest && eligible.length > 1) {
+        const itemsText = eligible.map((h, i) =>
+          `${i + 1}. *${h.reminder.title}* (${h.badge})${h.reminder.note ? `\n   📝 ${h.reminder.note}` : ''}`
+        ).join('\n\n');
+        const ids = eligible.map(h => h.reminder.id).join(',');
+        eligible.forEach(h => getStatus(simDateIso, h.reminder.id).sentSlots.push(slot));
+        state.cost.utility += 1;
+        addTechLog(`SEND Utility Digest @ ${slot} (${eligible.length} acara digabung -> 1 pesan, Rp 357)`);
+
+        simChat.push({
+          dir: 'in',
+          time: slot,
+          text: `${sapaan}\n\n📅 ${fmtGregFull(simDateIso)}\n🏮 Imlek: ${info.fullLunarId} (${info.hokkienFull})\n\nHari ini ada ${eligible.length} pengingat penting:\n\n${itemsText}\n\nKalau sudah selesai dilakukan, tekan tombol hijau di bawah supaya tidak bunyi lagi hari ini ya.`,
+          buttons: [
+            { label: '✅ Sudah Selesai — Stop Pesan Hari Ini', payload: `STOP:${ids}`, primary: true },
+            { label: '⏰ Ingatkan Lagi Nanti', payload: `SNOOZE:${ids}`, primary: false }
+          ]
+        });
+      } else {
+        for (const h of eligible) {
+          getStatus(simDateIso, h.reminder.id).sentSlots.push(slot);
+          state.cost.utility += 1;
+          addTechLog(`SEND Utility @ ${slot} -> "${h.reminder.title}" (Rp 357)`);
+
+          simChat.push({
+            dir: 'in',
+            time: slot,
+            text: `${sapaan}\n\n🏮 *${h.reminder.title}* (${h.badge})\n📅 ${fmtGregFull(simDateIso)}\n🗓️ Imlek: ${info.fullLunarId} (${info.hokkienFull})${h.reminder.note ? `\n📝 ${h.reminder.note}` : ''}\n\nJika sudah selesai, tekan tombol hijau di bawah agar tidak diingatkan lagi hari ini ya.`,
+            buttons: [
+              { label: '✅ Sudah Selesai — Stop Pesan Hari Ini', payload: `STOP:${h.reminder.id}`, primary: true },
+              { label: '⏰ Ingatkan Lagi Nanti', payload: `SNOOZE:${h.reminder.id}`, primary: false }
+            ]
+          });
+        }
+      }
+
+      saveState();
+      renderWaStream();
+      renderSimPanel();
+      renderTearOffSheet();
+    }
+
+    function onWaButtonTap(idx, payload, label) {
+      if (simChat[idx]) simChat[idx].disabled = true;
+      const now = new Date().toTimeString().slice(0, 5);
+      simChat.push({ dir: 'out', time: now, text: label });
+
+      const [act, rawIds] = payload.split(':');
+      const ids = (rawIds || '').split(',').filter(Boolean);
+      state.cost.service += 1;
+
+      if (act === 'STOP') {
+        ids.forEach(id => { getStatus(simDateIso, id).stoppedToday = true; });
+        addTechLog(`WEBHOOK STOP diterima -> jadwal siang/sore hari ini dibatalkan (balasan Service Gratis)`);
+        simChat.push({
+          dir: 'in',
+          time: now,
+          text: `Baik Ibu / Amah 🙏✅\n\nPesan pengingat untuk hari ini sudah dihentikan. Nanti siang dan sore tidak akan kami kirim lagi.\n\nTenang saja, jadwal bulan / tahun berikutnya tetap aktif otomatis.`
+        });
+      } else {
+        addTechLog(`WEBHOOK SNOOZE diterima -> tetap aktif di slot berikutnya`);
+        simChat.push({
+          dir: 'in',
+          time: now,
+          text: `Siap Ibu / Amah 👍\nNanti kami ingatkan kembali di jam berikutnya hari ini ya.`
+        });
+      }
+
+      saveState();
+      renderWaStream();
+      renderSimPanel();
+      renderTearOffSheet();
+    }
+
+    // =========================================================================
+    // 8. TAB 4: CEK SHIO & DAFTAR HARI RAYA / SEJIT
+    // =========================================================================
+    let currentConv = null;
+    function renderConverter() {
+      const iso = document.getElementById('conv-date').value || '1965-05-12';
+      const info = getLunarInfo(iso);
+      currentConv = info;
+
+      let nextOcc = null;
+      let c = TODAY_ISO;
+      for (let i = 0; i < 400; i++) {
+        const ci = getLunarInfo(c);
+        if (ci.lunarMonth === info.lunarMonth && ci.lunarDay === info.lunarDay && !ci.isLeap) {
+          nextOcc = c;
+          break;
+        }
+        c = addDays(c, 1);
+      }
+
+      document.getElementById('conv-card').innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[var(--muted-foreground)]">Tanggal Lahir Imlek</span>
+          <strong class="text-base">${info.fullLunarId}</strong>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[var(--muted-foreground)]">Sebutan Hokkien</span>
+          <strong>${info.hokkienFull}</strong>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[var(--muted-foreground)]">Shio &amp; Elemen</span>
+          <strong>${info.yearShioEmoji} Shio ${info.yearShio} ${info.yearElement}</strong>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-[var(--border)]">
+          <span class="text-[var(--muted-foreground)]">Ulang Tahun Imlek Berikutnya</span>
+          <strong class="text-[var(--error)]">${nextOcc ? fmtGregFull(nextOcc) : '-'}</strong>
+        </div>
+      `;
+    }
+
+    function renderFestivalsTab() {
+      const items = [];
+      let cursor = TODAY_ISO;
+      for (let i = 0; i < 185; i++) {
+        const info = getLunarInfo(cursor);
+        if (info.isCeIt) {
+          items.push({ iso: cursor, info, kind: 'ceitcapgo', title: `Sembahyang Ce It (Bln ${info.lunarMonth} Tgl 1)`, desc: 'Sembahyang awal bulan Imlek.', prep: 'Buah segar, teh manis, dupa.' });
+        }
+        if (info.isCapGo) {
+          items.push({ iso: cursor, info, kind: 'ceitcapgo', title: `Sembahyang Cap Go (Bln ${info.lunarMonth} Tgl 15)`, desc: 'Sembahyang purnama bulan Imlek.', prep: 'Buah segar, kue, teh, vegetarian.' });
+        }
+        for (const f of info.festivals) {
+          items.push({ iso: cursor, info, kind: f.type, title: f.name, desc: f.desc, prep: f.prep });
+        }
+        cursor = addDays(cursor, 1);
+      }
+
+      const filtered = festFilter === 'all' ? items : items.filter(it => it.kind === festFilter);
+      const box = document.getElementById('festivals-list');
+
+      box.innerHTML = filtered.slice(0, 15).map((it, i) => {
+        const badgeCls = it.kind === 'sejit' ? 'brand-gold-soft' : it.kind === 'ceitcapgo' ? 'brand-red-soft' : 'brand-primary-soft';
+        const badgeLbl = it.kind === 'sejit' ? 'Sejit' : it.kind === 'ceitcapgo' ? 'Ce It / Cap Go' : 'Hari Raya';
+        return `
+          <div class="p-4 rounded-2xl bg-[var(--background)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-base font-bold">${it.title}</span>
+                <span class="px-2 py-0.5 rounded-md text-xs font-semibold ${badgeCls}">${badgeLbl}</span>
+              </div>
+              <div class="text-xs sm:text-sm font-medium text-[var(--error)]">
+                📅 ${fmtGregFull(it.iso)} • Imlek ${it.info.fullLunarId}
+              </div>
+              <div class="text-xs sm:text-sm text-[var(--muted-foreground)]">${it.desc}</div>
+            </div>
+            <button type="button" data-f-idx="${i}" class="btn-add-fest btn-tap px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--card)] text-xs sm:text-sm font-bold hover:border-[var(--error)] cursor-pointer shrink-0">
+              + Ingatkan di WA
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      box.querySelectorAll('.btn-add-fest').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const it = filtered[Number(btn.dataset.fIdx)];
+          state.reminders.unshift({
+            id: 'rem_' + Date.now(),
+            title: it.title,
+            calendarType: 'lunar',
+            recurrence: it.kind === 'ceitcapgo' ? 'monthly' : 'yearly',
+            lunarMonth: it.info.lunarMonth,
+            lunarDay: it.info.lunarDay,
+            leapPolicy: 'normal_only',
+            leadDays: 1,
+            slots: ['07:00', '13:00', '17:00'],
+            recipientIds: [state.recipients[0].id],
+            note: it.prep || it.desc,
+            active: true
+          });
+          saveState();
+          refreshAll();
+          showToast(`"${it.title}" ditambahkan ke Pengingat WA ✓`);
+        });
+      });
+    }
+
+    // =========================================================================
+    // 9. EVENTS & INTERACTIONS
+    // =========================================================================
+    function switchTab(name) {
+      document.querySelectorAll('.nav-pill').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name ? 'true' : 'false'));
+      ['calendar', 'reminders', 'simulator', 'festivals'].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== name);
+      });
+      if (name === 'simulator') { renderSimPanel(); renderWaStream(); }
+    }
+
+    document.querySelectorAll('.nav-pill').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+    document.querySelectorAll('.btn-font').forEach(b => b.addEventListener('click', () => applyFontScale(b.dataset.font)));
+
+    document.getElementById('btn-prev-month').addEventListener('click', () => {
+      viewMonth--; if (viewMonth < 1) { viewMonth = 12; viewYear--; }
+      renderMonthlyCalendar();
+    });
+    document.getElementById('btn-next-month').addEventListener('click', () => {
+      viewMonth++; if (viewMonth > 12) { viewMonth = 1; viewYear++; }
+      renderMonthlyCalendar();
+    });
+    document.getElementById('btn-today').addEventListener('click', () => {
+      viewYear = parseIso(TODAY_ISO).y; viewMonth = parseIso(TODAY_ISO).m; selectedIso = TODAY_ISO;
+      renderMonthlyCalendar(); renderTearOffSheet();
+    });
+    document.getElementById('btn-imlek-2027').addEventListener('click', () => {
+      viewYear = 2027; viewMonth = 2; selectedIso = '2027-02-07';
+      renderMonthlyCalendar(); renderTearOffSheet();
+    });
+
+    document.getElementById('btn-add-from-day').addEventListener('click', () => {
+      const info = getLunarInfo(selectedIso);
+      document.getElementById('f-cal-type').value = 'lunar';
+      document.getElementById('f-lunar-month').value = String(info.lunarMonth);
+      document.getElementById('f-lunar-day').value = String(info.lunarDay);
+      document.getElementById('f-greg-date').value = selectedIso;
+      syncFormFields();
+      switchTab('reminders');
+      document.getElementById('f-title').focus();
+    });
+
+    document.getElementById('btn-preview-wa-day').addEventListener('click', () => {
+      simDateIso = selectedIso;
+      simChat = [];
+      switchTab('simulator');
+      triggerWaSlot('07:00');
+    });
+
+    // Quick 1-click presets for Amah
+    document.querySelectorAll('.btn-quick-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const type = btn.dataset.preset;
+        const base = { leadDays: 1, slots: ['07:00', '13:00', '17:00'], recipientIds: [state.recipients[0].id], active: true, leapPolicy: 'normal_only' };
+        if (type === 'kwanim') {
+          [
+            { m: 2, d: 19, t: 'Sejit Kwan Im Po Sat (Kelahiran)' },
+            { m: 6, d: 19, t: 'Sejit Kwan Im Po Sat (Penerangan)' },
+            { m: 9, d: 19, t: 'Sejit Kwan Im Po Sat (Nirwana)' }
+          ].forEach((k, i) => state.reminders.unshift({ ...base, id: `rem_ki_${Date.now()}_${i}`, title: k.t, calendarType: 'lunar', recurrence: 'yearly', lunarMonth: k.m, lunarDay: k.d, note: 'Buah segar, bunga, teh, & menu vegetarian.' }));
+          showToast('3 Jadwal Sejit Kwan Im berhasil dipasang ✓');
+        } else if (type === 'pekkong') {
+          state.reminders.unshift({ ...base, id: 'rem_' + Date.now(), title: 'Sejit Hok Tek Ceng Sin (Pek Kong)', calendarType: 'lunar', recurrence: 'yearly', lunarMonth: 2, lunarDay: 2, note: 'Siapkan buah, kue mangkok, teh & kopi pahit.' });
+          showToast('Jadwal Sejit Pek Kong dipasang ✓');
+        } else if (type === 'paitikong') {
+          state.reminders.unshift({ ...base, id: 'rem_' + Date.now(), title: 'Sembahyang Pai Ti Kong (Bln 1 Tgl 9)', calendarType: 'lunar', recurrence: 'yearly', lunarMonth: 1, lunarDay: 9, note: 'Siapkan tebu, kue mangkok, mi sua, 5 macam buah.' });
+          showToast('Jadwal Pai Ti Kong dipasang ✓');
+        } else if (type === 'cengbeng') {
+          state.reminders.unshift({ ...base, id: 'rem_' + Date.now(), title: 'Sembahyang Ceng Beng (Ziarah Leluhur)', calendarType: 'gregorian', recurrence: 'yearly', gregDate: '2027-04-05', leadDays: 3, note: 'Siapkan bunga, buah, hidangan leluhur, dan kertas sembahyang.' });
+          showToast('Jadwal Ceng Beng dipasang ✓');
+        }
+        saveState();
+        refreshAll();
+      });
+    });
+
+    function syncFormFields() {
+      const calType = document.getElementById('f-cal-type').value;
+      const rec = document.getElementById('f-recurrence').value;
+      document.getElementById('f-lunar-box').classList.toggle('hidden', calType !== 'lunar');
+      document.getElementById('f-greg-box').classList.toggle('hidden', calType !== 'gregorian');
+      document.getElementById('f-lunar-month-wrap').classList.toggle('opacity-40', calType === 'lunar' && rec === 'monthly');
+    }
+    document.getElementById('f-cal-type').addEventListener('change', syncFormFields);
+    document.getElementById('f-recurrence').addEventListener('change', syncFormFields);
+
+    document.getElementById('btn-add-family').addEventListener('click', () => {
+      const name = document.getElementById('f-new-name').value.trim();
+      let phone = document.getElementById('f-new-phone').value.trim().replace(/\D/g, '');
+      if (phone.startsWith('0')) phone = '62' + phone.slice(1);
+      if (!name || phone.length < 9) {
+        showToast('Isi nama dan nomor WA yang benar ya');
+        return;
+      }
+      state.recipients.push({ id: 'r_' + Date.now(), name, phone });
+      saveState();
+      document.getElementById('f-new-name').value = '';
+      document.getElementById('f-new-phone').value = '';
+      renderFamilyChips();
+      showToast(`${name} ditambahkan ke daftar penerima WA ✓`);
+    });
+
+    document.getElementById('reminder-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const slots = Array.from(document.querySelectorAll('input[name="slots"]:checked')).map(c => c.value);
+      const recips = Array.from(document.querySelectorAll('input[name="recipients"]:checked')).map(c => c.value);
+      state.reminders.unshift({
+        id: 'rem_' + Date.now(),
+        title: document.getElementById('f-title').value.trim(),
+        calendarType: document.getElementById('f-cal-type').value,
+        recurrence: document.getElementById('f-recurrence').value,
+        lunarMonth: Number(document.getElementById('f-lunar-month').value),
+        lunarDay: Number(document.getElementById('f-lunar-day').value),
+        gregDate: document.getElementById('f-greg-date').value,
+        leapPolicy: document.getElementById('f-leap-policy').value,
+        leadDays: Number(document.getElementById('f-lead-days').value),
+        slots: slots.length ? slots : ['07:00'],
+        recipientIds: recips.length ? recips : [state.recipients[0].id],
+        note: document.getElementById('f-note').value.trim(),
+        active: true
+      });
+      saveState();
+      e.target.reset();
+      syncFormFields();
+      refreshAll();
+      showToast('Pengingat WhatsApp berhasil disimpan ✓');
+    });
+
+    document.getElementById('btn-reset-demo').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state = loadState();
+      simChat = [];
+      simLogs = [];
+      applyFontScale('font-normal');
+      refreshAll();
+      showToast('Data contoh dikembalikan seperti awal');
+    });
+
+    // Simulator buttons
+    document.querySelectorAll('.sim-date-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        simDateIso = btn.dataset.simDate;
+        simChat = [];
+        renderSimPanel();
+        renderWaStream();
+      });
+    });
+
+    document.querySelectorAll('.btn-slot').forEach(btn => {
+      btn.addEventListener('click', () => triggerWaSlot(btn.dataset.slot));
+    });
+
+    document.getElementById('btn-sim-reset').addEventListener('click', () => {
+      getRemindersForDate(simDateIso).forEach(h => {
+        delete state.dailyStatus[`${simDateIso}__${h.reminder.id}`];
+      });
+      simChat = [];
+      saveState();
+      addTechLog(`RESET status simulasi tanggal ${simDateIso}`);
+      renderSimPanel();
+      renderWaStream();
+      renderTearOffSheet();
+    });
+
+    document.getElementById('wa-chat-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('wa-chat-input');
+      const txt = input.value.trim();
+      if (!txt) return;
+      input.value = '';
+      const now = new Date().toTimeString().slice(0, 5);
+      simChat.push({ dir: 'out', time: now, text: txt });
+      state.cost.service += 1;
+
+      const u = txt.toUpperCase();
+      if (u.includes('STOP') || u.includes('SUDAH') || u.includes('BERHENTI')) {
+        getRemindersForDate(simDateIso).forEach(h => { getStatus(simDateIso, h.reminder.id).stoppedToday = true; });
+        simChat.push({ dir: 'in', time: now, text: `Baik Ibu / Amah 🙏✅\nSemua pengingat hari ini (${fmtGregFull(simDateIso)}) sudah kami hentikan.` });
+      } else if (u.includes('CEIT') || u.includes('CAPGO') || u.includes('SEMBAHYANG')) {
+        let nextC = null, nextG = null, cur = simDateIso;
+        for (let i = 0; i < 35; i++) {
+          const ci = getLunarInfo(cur);
+          if (!nextC && ci.isCeIt) nextC = cur;
+          if (!nextG && ci.isCapGo) nextG = cur;
+          cur = addDays(cur, 1);
+        }
+        simChat.push({
+          dir: 'in', time: now,
+          text: `🏮 Jadwal Sembahyang Terdekat:\n• Ce It (Tgl 1): ${nextC ? fmtGregFull(nextC) : '-'}\n• Cap Go (Tgl 15): ${nextG ? fmtGregFull(nextG) : '-'}`
+        });
+      } else {
+        simChat.push({
+          dir: 'in', time: now,
+          text: `Halo Ibu / Amah 🙏\nKetik *STOP* untuk hentikan pengingat hari ini, atau ketik *CEIT* untuk cek jadwal Ce It & Cap Go terdekat.`
+        });
+      }
+      saveState();
+      renderWaStream();
+      renderSimPanel();
+      renderTearOffSheet();
+    });
+
+    // Tab 4 listeners
+    document.getElementById('conv-date').addEventListener('change', renderConverter);
+    document.getElementById('btn-save-bday').addEventListener('click', () => {
+      if (!currentConv) return;
+      const who = document.getElementById('conv-name').value.trim() || 'Keluarga';
+      state.reminders.unshift({
+        id: 'rem_' + Date.now(),
+        title: `Ulang Tahun Imlek ${who} (${currentConv.hokkienFull})`,
+        calendarType: 'lunar',
+        recurrence: 'yearly',
+        lunarMonth: currentConv.lunarMonth,
+        lunarDay: currentConv.lunarDay,
+        leapPolicy: currentConv.isLeap ? 'both' : 'normal_only',
+        leadDays: 1,
+        slots: ['07:00', '13:00', '17:00'],
+        recipientIds: [state.recipients[0].id],
+        note: `Shio ${currentConv.yearShio} ${currentConv.yearElement} • Siapkan mi panjang umur & telur merah.`,
+        active: true
+      });
+      saveState();
+      refreshAll();
+      showToast(`Ulang tahun Imlek ${who} berhasil disimpan ✓`);
+      switchTab('reminders');
+    });
+
+    document.querySelectorAll('.fest-filter').forEach(btn => {
+      btn.addEventListener('click', () => {
+        festFilter = btn.dataset.festFilter;
+        document.querySelectorAll('.fest-filter').forEach(b => {
+          const active = b.dataset.festFilter === festFilter;
+          b.classList.toggle('brand-red-bg', active);
+          b.classList.toggle('bg-[var(--background)]', !active);
+          b.classList.toggle('border', !active);
+        });
+        renderFestivalsTab();
+      });
+    });
+
+    function applyLunarStyle(style) {
+      state.lunarStyle = style;
+      document.querySelectorAll('.btn-lunar-style').forEach(b => {
+        const active = b.dataset.lunarStyle === style;
+        b.classList.toggle('brand-red-bg', active);
+        b.classList.toggle('text-[var(--foreground)]', !active);
+      });
+      saveState();
+      renderMonthlyCalendar();
+    }
+
+    document.querySelectorAll('.btn-lunar-style').forEach(btn => {
+      btn.addEventListener('click', () => applyLunarStyle(btn.dataset.lunarStyle));
+    });
+
+    function refreshAll() {
+      renderHeader();
+      renderTearOffSheet();
+      renderMonthlyCalendar();
+      renderFamilyChips();
+      renderRemindersList();
+      renderSimPanel();
+      renderWaStream();
+      renderConverter();
+      renderFestivalsTab();
+    }
+
+    applyFontScale(state.fontScale || 'font-normal');
+    applyLunarStyle(state.lunarStyle || 'id');
+    syncFormFields();
+    refreshAll();
+  </script>
+</body>
+</html>
