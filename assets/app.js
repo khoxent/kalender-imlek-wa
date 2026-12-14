@@ -45,6 +45,11 @@ import {
   resolveNextFamilyOccurrence,
 } from './family.js';
 
+import {
+  formatAgendaRowsAsTsv,
+  generateAnnualAgendaRows,
+} from './schedule-generator.js';
+
 // Pemisahan zona waktu wajib (PLAN.md Fase 1):
 const LUNAR_TODAY_ISO = getLunarBoundaryTodayIso(); // UTC+8 (Asia/Hong_Kong, cocok Tong Shu)
 const TODAY_ISO = getUserSendTodayIso(DEFAULT_USER_SEND_TZ); // WIB (Asia/Jakarta, jam kirim user)
@@ -1143,6 +1148,43 @@ function renderFamilyMembers() {
 }
 
 // --- 4d. Event Listeners Tab 4 ---
+document.getElementById('btn-export-sheets')?.addEventListener('click', async () => {
+  const userId = (document.getElementById('export-user-id')?.value || '').trim() || 'ibu';
+  const result = generateAnnualAgendaRows({
+    userId,
+    startDateIso: LUNAR_TODAY_ISO,
+    months: 12,
+    modeOptions: getModeOptions(),
+    familyMembers,
+  });
+  const tsv = formatAgendaRowsAsTsv(result.rows, { includeHeader: false });
+  const area = document.getElementById('export-sheets-tsv');
+  const statusEl = document.getElementById('export-sheets-status');
+  if (area) {
+    area.value = tsv;
+    area.classList.remove('hidden');
+  }
+
+  let copied = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(tsv);
+      copied = true;
+    }
+  } catch {
+    // Fallback: user can copy directly from textarea
+  }
+
+  if (statusEl) {
+    const warnNote = result.warnings.length > 0
+      ? ` (${result.warnings.length} tanggal digabung agar <=3 pesan/hari)`
+      : '';
+    statusEl.textContent = copied
+      ? `✓ ${result.rows.length} baris jadwal (${result.startDateIso} s/d ${result.endDateIso}) berhasil disalin! Buka Google Sheets -> tab Agenda -> klik sel A2 -> Paste (Ctrl+V).${warnNote}`
+      : `✓ ${result.rows.length} baris jadwal (${result.startDateIso} s/d ${result.endDateIso}) siap disalin dari kotak di bawah -> tempel di tab Agenda sel A2.${warnNote}`;
+  }
+});
+
 document.querySelectorAll('.btn-conv-mode').forEach((btn) => {
   btn.addEventListener('click', () => {
     ui.convMode = btn.dataset.convMode;

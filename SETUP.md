@@ -1,76 +1,70 @@
 # Panduan Pasang Kalender Imlek WA (Klik-per-Klik, Tanpa Coding)
 
-Panduan ini untuk menyalakan pengiriman pengingat WhatsApp otomatis memakai **Google Sheets** (tabel seperti Excel) dan **Google Apps Script** (mesin otomatis gratis dari Google).
+Panduan ini untuk menyalakan pengiriman pengingat WhatsApp otomatis memakai **Google Sheets** dan **Google Apps Script** (`gas/Code.gs`), dengan **satu sumber kebenaran**: semua tanggal dan isi pesan dihitung di situs web lalu ditempel ke tab `Agenda`, sehingga `Code.gs` hanya membaca dan mengirim apa adanya.
 
 ---
 
 ## Bagian 1 — Siapkan Google Sheets (5 menit)
 
-1. Buka [sheets.google.com](https://sheets.google.com) lalu klik **Blank / Kosong** untuk membuat tabel baru.
+1. Buka [sheets.google.com](https://sheets.google.com) lalu klik **Blank / Kosong**.
 2. Ganti judul di kiri atas menjadi: **`Kalender Imlek WA - Produksi`**.
-3. Di menu atas, klik **Extensions (Ekstensi)** → **Apps Script**.
-4. Akan terbuka tab baru berisi kotak kode kosong (`function myFunction() {}`). **Hapus semua** isi kotak itu.
-5. Buka file `gas/Code.gs` di GitHub (`https://github.com/khoxent/kalender-imlek-wa/blob/main/gas/Code.gs`), klik tombol **Copy (Salin)**, lalu **Paste (Tempel)** ke kotak Apps Script tadi.
-6. Klik ikon **Simpan (Save)** di bagian atas (atau tekan `Ctrl + S`).
+3. Klik menu **Extensions (Ekstensi)** → **Apps Script**.
+4. Hapus semua teks di kotak kode, lalu salin seluruh isi file `gas/Code.gs` dari GitHub (`https://github.com/khoxent/kalender-imlek-wa/blob/main/gas/Code.gs`) dan tempel ke kotak Apps Script.
+5. Klik ikon **Simpan (Save)** (`Ctrl + S`).
 
 ---
 
 ## Bagian 2 — Buat Tab Tabel Otomatis (1 klik)
 
-1. Di bagian atas layar Apps Script, lihat menu pilih fungsi (di sebelah tombol **Run / Jalankan**).
-2. Pilih **`setupSheets`**, lalu klik **Run (Jalankan)**.
-3. Saat Google meminta izin pertama kali:
-   - Klik **Review Permissions** → pilih akun Google Anda → klik **Advanced (Lanjutan)** → klik **Go to ... (unsafe)** → klik **Allow (Izinkan)**.
-4. Kembali ke tab Google Sheets Anda. Otomatis sudah muncul 5 tab baru:
-   - **`Agenda`** (daftar jadwal sembahyang & jam kirim)
-   - **`Keluarga`** (daftar ultah lunar, ji ri, ultah besar, berkabung)
-   - **`Users`** (daftar pelanggan & nomor WA mereka)
-   - **`Status`** (catatan siapa yang sudah klik Sudah / Stop hari ini)
-   - **`Log`** (catatan riwayat semua pesan terkirim — jangan pernah dihapus)
+1. Di bagian atas layar Apps Script, pilih fungsi **`setupSheets`**, lalu klik **Run (Jalankan)**.
+2. Jika Google meminta izin: klik **Review Permissions** → pilih akun Google Anda → **Advanced (Lanjutan)** → **Go to ... (unsafe)** → **Allow (Izinkan)**.
+3. Kembali ke Google Sheets. Otomatis sudah muncul 4 tab:
+   - **`Agenda`** (15 kolom jadwal 12 bulan dengan teks pesan & 3 tombol sudah jadi)
+   - **`Users`** (`user_id`, `nama`, `nomor_wa`, `mode`, `aktif`) — **wajib diisi nomor WA setiap user** (format `628xxx`) agar webhook tahu siapa yang membalas
+   - **`Status`** (catatan siapa yang sudah klik Sudah / Stop / Snooze hari ini)
+   - **`Log`** (catatan riwayat pesan terkirim — **append-only, jangan pernah dihapus**)
 
 ---
 
-## Bagian 3 — Sambungkan ke WhatsApp (Pilot pakai Fonnte)
+## Bagian 3 — Isi Tab `Users` & Tempel Jadwal 12 Bulan (Tanpa Node, Tanpa npm)
 
-1. Daftar di [fonnte.com](https://fonnte.com), sambungkan nomor WA khusus pengingat (scan QR seperti WhatsApp Web), lalu salin **Token** perangkat Anda.
-2. Kembali ke layar **Apps Script** → klik ikon **Roda Gigi (Project Settings / Setelan Proyek)** di menu kiri.
-3. Gulir ke bawah ke bagian **Script Properties** → klik **Add script property** dan masukkan 3 baris ini:
+1. Di tab **`Users`**, isi baris ke-2, contoh:
+   - `user_id`: `ibu` | `nama`: `Ibu Medan` | `nomor_wa`: `6281234567890` | `mode`: `lengkap` | `aktif`: `TRUE`
+2. Buka situs **https://khoxent.github.io/kalender-imlek-wa/** → buka tab **👨‍👩‍👧 Keluarga & Pengingat Saya**.
+3. Pastikan daftar keluarga (ultah lunar, ultah besar, ji ri, berkabung) sudah sesuai.
+4. Isi kotak `user_id` (misalnya `ibu`), lalu klik tombol merah **📤 Buat Jadwal 12 Bulan → Salin ke Google Sheets**.
+5. Kembali ke Google Sheets → buka tab **`Agenda`** → klik sel **`A2`** → tekan **`Ctrl + V` (Paste)**.
+6. Selesai! Seluruh jadwal 12 bulan (Hari Raya + Keluarga + H-30/H-7/H-3/H-1/Hari-H) sudah terisi rapi lengkap dengan naskah pesan dan 3 tombolnya.
+
+---
+
+## Bagian 4 — Sambungkan ke WhatsApp
+
+### A. Pilot (Pakai Fonnte)
+1. Daftar di [fonnte.com](https://fonnte.com), scan QR nomor WA khusus pengingat, lalu salin **Token** perangkat.
+2. Di Apps Script → klik ikon **Roda Gigi (Project Settings)** di kiri → bagian **Script Properties** → klik **Add script property**:
    - `PROVIDER` = `fonnte`
-   - `FONNTE_TOKEN` = *(tempel token Fonnte Anda)*
-   - `FOUNDER_PHONE` = *(nomor WA Anda sendiri, contoh `6281234567890`, untuk menerima peringatan kalau ada pesan gagal >20%)*
-4. Klik **Save script properties**.
+   - `FONNTE_TOKEN` = *(token Fonnte Anda)*
+   - `FOUNDER_PHONE` = *(nomor WA founder format `628xxx`, untuk alert otomatis jika gagal >20%)*
+3. Klik **Save script properties**.
 
-> **Nanti saat pindah ke Meta WhatsApp Cloud API (Produksi):** cukup ubah `PROVIDER` menjadi `meta`, lalu tambah `META_TOKEN` dan `META_PHONE_ID`. Anda **tidak perlu mengubah** isi kode atau jadwal apa pun.
-
----
-
-## Bagian 4 — Nyalakan Jadwal Otomatis Harian (1 klik)
-
-1. Kembali ke menu **Editor** (ikon `<>` di kiri) pada Apps Script.
-2. Di menu pilih fungsi, pilih **`installTriggers`**, lalu klik **Run (Jalankan)**.
-3. Selesai! Sistem otomatis berjalan setiap hari (waktu Medan / WIB) pada:
-   - **06:45 WIB** — pengingat pagi (gabung semua agenda hari itu)
-   - **13:00 WIB** — pengingat siang (hanya untuk yang belum tekan Sudah / Stop)
-   - **17:00 WIB** — pengingat terakhir hari itu
-   - **22:30 WIB** — khusus malam sebelum acara tengah malam (seperti Sembahyang Ti Kong)
+### B. Produksi (Pindah ke Meta WhatsApp Cloud API)
+1. **Penting (Aturan Meta):** Untuk pesan yang dimulai oleh bisnis di luar jendela 24 jam, Meta **mewajibkan** memakai pesan **Template** (`type: 'template'`) dengan tombol `quick_reply`.
+   - Buat dulu 1 template di WhatsApp Manager Meta (nama default: `pengingat_kalender_imlek`, bahasa `id`, isi `{{1}}`, dengan 3 tombol quick reply) dan **tunggu statusnya Disetujui (Approved) oleh Meta** sebelum pindah ke produksi.
+   - Pesan `interactive` (tanpa template) hanya dipakai otomatis oleh sistem bila user baru saja membalas dalam 24 jam terakhir.
+2. Di **Script Properties** Apps Script, ubah/tambah:
+   - `PROVIDER` = `meta`
+   - `META_TOKEN` = *(access token Meta)*
+   - `META_PHONE_ID` = *(Phone Number ID Meta)*
+   - `META_TEMPLATE_NAME` = `pengingat_kalender_imlek`
+   - `META_VERIFY_TOKEN` = *(kata rahasia bebas untuk verifikasi webhook Meta)*
 
 ---
 
-## Bagian 5 — Nyalakan Tombol Balasan (Sudah / Nanti / Stop)
+## Bagian 5 — Nyalakan Jadwal Otomatis & Webhook
 
-1. Di kanan atas Apps Script, klik **Deploy** → **New deployment**.
-2. Klik ikon roda gigi di sebelah *Select type* → pilih **Web app**.
-3. Isi:
-   - *Execute as*: **Me**
-   - *Who has access*: **Anyone**
-4. Klik **Deploy**, lalu salin **Web app URL** yang muncul.
-5. Tempel URL tersebut ke kolom **Webhook URL** di dashboard Fonnte (atau di Meta Cloud API saat produksi).
-
----
-
-## Bagian 6 — Cara Cek Harian untuk Founder
-
-- Buka tab **`Log`** di Google Sheets untuk melihat semua pesan yang terkirim (`TERKIRIM`) atau gagal (`GAGAL`).
-- Tab **`Log`** bersifat **hanya-tambah (append-only)** — jangan pernah hapus baris lama agar riwayat dan pencegah kirim dobel tetap aman.
-- Jika dalam satu kali pengiriman lebih dari **20%** pesan gagal, sistem otomatis mengirim pesan WA peringatan ke nomor `FOUNDER_PHONE`.
-- Untuk mencoba tampilan kalender & simulasi pesan di HP/laptop: buka **https://khoxent.github.io/kalender-imlek-wa/**.
+1. Kembali ke menu **Editor (`<>`)** di Apps Script → pilih fungsi **`installTriggers`** → klik **Run (Jalankan)**.
+   - Otomatis terpasang **5 trigger harian persis sesuai jam slot Agenda**: **05:30** (Ceng Beng), **07:00** (pagi), **13:00** (siang), **17:00** (sore), **22:30** (Ti Kong H-1), ditambah **1 trigger pemeriksa Snooze tiap 15 menit** (menjalankan ulang pengingat yang ditunda 1 jam).
+   - `installTriggers` hanya memperbarui trigger milik Kalender Imlek WA dan **tidak menghapus** trigger milik fungsi lain.
+2. Klik **Deploy** → **New deployment** → pilih **Web app** (*Execute as*: **Me**, *Who has access*: **Anyone**) → klik **Deploy** → salin **Web app URL**.
+3. Tempel URL tersebut ke kolom **Webhook URL** di dashboard Fonnte (atau di Meta Cloud API). Saat user membalas `DONE` / `SNOOZE` / `STOP`, sistem mencocokkan **nomor WA pengirim** ke tab **`Users`** sehingga status Ibu A tidak akan pernah tertukar dengan Ibu B.

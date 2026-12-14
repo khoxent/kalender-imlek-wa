@@ -265,6 +265,27 @@
 
     <!-- ==================== TAB 4: KELUARGA & PENGINGAT SAYA ==================== -->
     <section id="panel-family" class="hidden space-y-5">
+      <!-- Baris 0: Ekspor Jadwal 12 Bulan ke Google Sheets (Tanpa Node, Tanpa npm) -->
+      <div class="surface-card rounded-2xl p-4 sm:p-5 space-y-3 border" style="border-color: var(--border);">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold">📤 Buat Jadwal 12 Bulan → Salin ke Google Sheets</h2>
+            <p class="text-xs sm:text-sm text-muted mt-0.5">
+              Menggabungkan semua Hari Raya + Tanggal Keluarga (termasuk H-30, H-7, H-3, H-1, Hari-H, Ji Ri, Berkabung) menjadi baris siap tempel ke tab <strong>Agenda</strong> Google Sheets (maks 3 pesan/hari, tanpa Node/npm).
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <input id="export-user-id" type="text" value="ibu" aria-label="User ID Google Sheets"
+              class="w-24 px-2.5 py-2 rounded-xl surface-soft text-xs sm:text-sm font-bold" placeholder="user_id" />
+            <button id="btn-export-sheets" type="button" class="btn-tap px-4 py-2.5 rounded-xl btn-red text-xs sm:text-sm font-bold cursor-pointer">
+              📤 Buat Jadwal 12 Bulan → Salin ke Google Sheets
+            </button>
+          </div>
+        </div>
+        <div id="export-sheets-status" class="text-xs sm:text-sm font-semibold" style="color: var(--jade);"></div>
+        <textarea id="export-sheets-tsv" rows="4" readonly class="hidden w-full p-3 rounded-xl surface-soft font-mono text-[11px]"></textarea>
+      </div>
+
       <!-- Baris 1: Cek Tanggal Lahir Imlek & Shio (Konversi 2 Arah) + Tambah Cepat 1 Klik -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <!-- Alat Cek Tanggal Lahir Imlek & Shio (Konversi Dua Arah) -->
@@ -647,6 +668,6 @@
 
   </div>
 
-  <script type="module" src="./assets/app.js?v=3.0.0"></script>
+  <script type="module" src="./assets/app.js?v=3.1.0"></script>
 </body>
 </html>

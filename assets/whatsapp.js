@@ -12,12 +12,22 @@
 
 import { buildMergedAgendaTitle, formatWhatsAppMessage, planDailySlotBatches } from './events.js';
 
-export const DAILY_RUN_SLOTS = Object.freeze(['06:45', '13:00', '17:00', '22:30']);
+export const DAILY_RUN_SLOTS = Object.freeze(['05:30', '07:00', '13:00', '17:00', '22:30']);
 export const QUIET_HOURS = Object.freeze({ earliest: '06:00', latest: '21:00' });
 
 function timeToMinutes(hhmm) {
   const [h, m] = String(hhmm).split(':').map(Number);
   return (h || 0) * 60 + (m || 0);
+}
+
+/**
+ * Normalisasi nomor WA Indonesia ke format 628xxx agar pencocokan webhook akurat.
+ */
+export function normalizeWaPhone(raw) {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+  return digits;
 }
 
 /**
@@ -46,6 +56,73 @@ export function parseButtonPayload(payload) {
     action,
     targetId: parts[1],
     dateIso: parts[2],
+  };
+}
+
+/**
+ * Petakan webhook masuk dari Fonnte ATAU Meta Cloud API ke { userId, action, dateIso, senderPhone }.
+ * WAJIB mencocokkan nomor pengirim ke daftar Users — TIDAK PERNAH default ke 'ibu'.
+ */
+export function parseIncomingWebhook(body, users = []) {
+  let rawPhone = '';
+  let rawMessage = '';
+  let source = 'unknown';
+
+  // Format Meta Cloud API: entry[0].changes[0].value.messages[0]
+  const metaMsg = body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
+  if (metaMsg) {
+    source = 'meta';
+    rawPhone = metaMsg.from || '';
+    rawMessage = metaMsg.interactive?.button_reply?.id
+      || metaMsg.button?.payload
+      || metaMsg.text?.body
+      || '';
+  } else if (body && (body.sender || body.pengirim || body.device)) {
+    // Format Fonnte: { sender, message, pengirim }
+    source = 'fonnte';
+    rawPhone = body.sender || body.pengirim || '';
+    rawMessage = body.payload || body.button_id || body.message || '';
+  }
+
+  const normalizedPhone = normalizeWaPhone(rawPhone);
+  const matchedUser = users.find((u) => normalizeWaPhone(u.nomor_wa) === normalizedPhone);
+  if (!matchedUser) {
+    return { ok: false, reason: 'UNKNOWN_SENDER_PHONE', source, senderPhone: normalizedPhone };
+  }
+
+  // Dukungan payload terstruktur (DONE:...) maupun balasan teks singkat Fonnte ("1" / "sudah" / "nanti" / "stop")
+  const parsed = parseButtonPayload(rawMessage);
+  if (parsed) {
+    return {
+      ok: true,
+      source,
+      userId: matchedUser.user_id,
+      senderPhone: normalizedPhone,
+      action: parsed.action,
+      targetId: parsed.targetId,
+      dateIso: parsed.dateIso,
+      rawPayload: rawMessage,
+    };
+  }
+
+  const txt = String(rawMessage || '').trim().toLowerCase();
+  let inferredAction = null;
+  if (txt === '1' || txt.includes('sudah')) inferredAction = 'DONE';
+  else if (txt === '2' || txt.includes('nanti') || txt.includes('snooze')) inferredAction = 'SNOOZE';
+  else if (txt === '3' || txt.includes('stop')) inferredAction = 'STOP';
+
+  if (!inferredAction) {
+    return { ok: false, reason: 'UNRECOGNIZED_MESSAGE', source, userId: matchedUser.user_id, senderPhone: normalizedPhone };
+  }
+  return {
+    ok: true,
+    source,
+    userId: matchedUser.user_id,
+    senderPhone: normalizedPhone,
+    action: inferredAction,
+    targetId: matchedUser.user_id,
+    dateIso: body?.tanggal || null,
+    rawPayload: rawMessage,
   };
 }
 
@@ -83,28 +160,62 @@ export function createFonnteProvider({ token, fetchImpl = globalThis.fetch } = {
 }
 
 /**
- * Adapter Produksi: Meta WhatsApp Cloud API (interactive reply buttons, maks 3 tombol).
+ * Adapter Produksi: Meta WhatsApp Cloud API.
+ * - Pesan inisiasi bisnis di luar jendela 24 jam WAJIB pakai type:'template' dengan tombol quick_reply
+ *   (template harus disetujui Meta terlebih dahulu).
+ * - type:'interactive' hanya dipakai di dalam jendela 24 jam setelah user membalas/menekan tombol.
  */
-export function createMetaCloudProvider({ accessToken, phoneNumberId, fetchImpl = globalThis.fetch } = {}) {
+export function createMetaCloudProvider({
+  accessToken,
+  phoneNumberId,
+  templateName = 'pengingat_kalender_imlek',
+  languageCode = 'id',
+  fetchImpl = globalThis.fetch,
+} = {}) {
   return {
     name: 'meta_cloud',
-    async kirimPesan(nomor, isi, tombol = []) {
+    async kirimPesan(nomor, isi, tombol = [], options = {}) {
       const url = `https://graph.facebook.com/v21.0/${phoneNumberId}/messages`;
-      const payload = {
-        messaging_product: 'whatsapp',
-        to: nomor,
-        type: 'interactive',
-        interactive: {
-          type: 'button',
-          body: { text: isi },
-          action: {
-            buttons: tombol.slice(0, 3).map((b) => ({
-              type: 'reply',
-              reply: { id: b.payload, title: b.label.slice(0, 20) },
-            })),
+      const inside24hWindow = Boolean(options.inside24hWindow);
+
+      const payload = inside24hWindow
+        ? {
+          messaging_product: 'whatsapp',
+          to: nomor,
+          type: 'interactive',
+          interactive: {
+            type: 'button',
+            body: { text: isi },
+            action: {
+              buttons: tombol.slice(0, 3).map((b) => ({
+                type: 'reply',
+                reply: { id: b.payload, title: b.label.slice(0, 20) },
+              })),
+            },
           },
-        },
-      };
+        }
+        : {
+          messaging_product: 'whatsapp',
+          to: nomor,
+          type: 'template',
+          template: {
+            name: templateName,
+            language: { code: languageCode },
+            components: [
+              {
+                type: 'body',
+                parameters: [{ type: 'text', text: isi }],
+              },
+              ...tombol.slice(0, 3).map((b, idx) => ({
+                type: 'button',
+                sub_type: 'quick_reply',
+                index: String(idx),
+                parameters: [{ type: 'payload', payload: b.payload }],
+              })),
+            ],
+          },
+        };
+
       const res = await fetchImpl(url, {
         method: 'POST',
         headers: {
@@ -114,7 +225,7 @@ export function createMetaCloudProvider({ accessToken, phoneNumberId, fetchImpl 
         body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error(`Meta Cloud API HTTP ${res.status}`);
-      return { ok: true, provider: 'meta_cloud', biaya: 350 };
+      return { ok: true, provider: 'meta_cloud', messageType: payload.type, biaya: inside24hWindow ? 0 : 350 };
     },
   };
 }
@@ -204,6 +315,23 @@ export function createWhatsAppReminderEngine({
       return { ok: true, action: 'REMIND_CHILD', targetId: parsed.targetId, dateIso: parsed.dateIso };
     }
     return { ok: false, reason: 'UNKNOWN_ACTION' };
+  }
+
+  /**
+   * Proses webhook masuk dari Fonnte atau Meta Cloud API dengan pemetaan nomor pengirim -> user_id.
+   * Tidak pernah default ke 'ibu'. Jika nomor tidak dikenal, status tidak diubah.
+   */
+  function handleIncomingWebhook(body, users = [], { fallbackDateIso = '', currentTimeHHMM = '07:00' } = {}) {
+    const parsed = parseIncomingWebhook(body, users);
+    if (!parsed.ok) return parsed;
+    const dateIso = parsed.dateIso || fallbackDateIso;
+    if (!dateIso) return { ok: false, reason: 'MISSING_DATE' };
+    const structured = `${parsed.action}:${parsed.targetId}:${dateIso}`;
+    const res = handleWebhookPayload(structured, {
+      userIdOverride: parsed.userId,
+      currentTimeHHMM,
+    });
+    return { ...res, userId: parsed.userId, source: parsed.source, senderPhone: parsed.senderPhone };
   }
 
   async function sendWithRetry(nomor, isi, tombol) {
@@ -362,6 +490,7 @@ export function createWhatsAppReminderEngine({
     runBatch,
     runDayForUser,
     handleWebhookPayload,
+    handleIncomingWebhook,
     getStatusRow: (userId, tanggal) => ({ ...getOrCreateStatus(userId, tanggal) }),
     getLogRows: () => [...logRows], // Append-only snapshot
   };
