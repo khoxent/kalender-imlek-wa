@@ -108,7 +108,7 @@ export const EVENT_RULES = [
   },
   {
     id: 'cu_sek',
-    name: 'Malam Imlek (Cu Sek)',
+    name: 'Cu Sek (Malam Imlek)',
     shortName: 'Cu Sek',
     type: 'lunar',
     lunarMonths: [12],

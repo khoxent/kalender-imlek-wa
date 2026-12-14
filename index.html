@@ -162,7 +162,7 @@
           </div>
           <div class="flex flex-wrap gap-2">
             <button id="btn-today" type="button" class="px-3 py-2 rounded-xl surface-soft text-xs sm:text-sm font-semibold cursor-pointer">Hari Ini</button>
-            <button id="btn-imlek" type="button" class="px-3 py-2 rounded-xl pill-gold text-xs sm:text-sm font-semibold cursor-pointer">🏮 Imlek 6 Feb 2027</button>
+            <button id="btn-imlek" type="button" class="px-3 py-2 rounded-xl pill-gold text-xs sm:text-sm font-semibold cursor-pointer">🏮 Imlek</button>
           </div>
         </div>
 
@@ -210,20 +210,8 @@
           <div class="space-y-2 text-xs sm:text-sm">
             <label for="sim-date" class="font-semibold block">Pilih Tanggal Kirim:</label>
             <input id="sim-date" type="date" class="w-full px-3 py-2.5 rounded-xl surface-soft font-semibold" />
-            <div class="grid grid-cols-2 gap-2 pt-1">
-              <button type="button" data-preset-date="2027-02-05" class="btn-preset-date px-2.5 py-2 rounded-xl surface-soft font-semibold cursor-pointer text-left">
-                🧧 Cu Sek<br><span class="text-xs font-normal text-muted">5 Feb 2027 (12/29)</span>
-              </button>
-              <button type="button" data-preset-date="2027-02-06" class="btn-preset-date px-2.5 py-2 rounded-xl surface-soft font-semibold cursor-pointer text-left">
-                🏮 Ce It + Imlek<br><span class="text-xs font-normal text-muted">6 Feb 2027 (Gabung)</span>
-              </button>
-              <button type="button" data-preset-date="2027-02-13" class="btn-preset-date px-2.5 py-2 rounded-xl surface-soft font-semibold cursor-pointer text-left">
-                🌙 Ti Kong (H-1)<br><span class="text-xs font-normal text-muted">13 Feb 22:30 WIB</span>
-              </button>
-              <button type="button" data-preset-date="2027-04-05" class="btn-preset-date px-2.5 py-2 rounded-xl surface-soft font-semibold cursor-pointer text-left">
-                🌿 Ceng Beng<br><span class="text-xs font-normal text-muted">5 Apr 05:30 &amp; 07:00</span>
-              </button>
-            </div>
+            <!-- Tombol contoh diisi otomatis dari mesin kalender (assets/app.js), tanpa tanggal hardcode -->
+            <div id="preset-buttons" class="grid grid-cols-2 gap-2 pt-1"></div>
           </div>
 
           <div id="sim-schedule-info" class="p-3 rounded-xl surface-soft text-xs sm:text-sm space-y-1"></div>

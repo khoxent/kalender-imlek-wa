@@ -11,7 +11,9 @@ import {
   formatGregorianId,
   formatIsoDate,
   getDayCalendarInfo,
+  getCuSekDateForImlekYear,
   getTodayIsoInTimeZone,
+  lunarToSolarIso,
   parseSolarInput,
 } from './lunar.js';
 
@@ -20,11 +22,26 @@ import {
   createReminderDispatcher,
   getEventsOnCalendarDate,
   getMergedSlotsForEvents,
+  getQingmingDateIso,
   getRemindersScheduledToSendOn,
 } from './events.js';
 
 const TODAY_ISO = getTodayIsoInTimeZone('Asia/Jakarta');
 const dispatcher = createReminderDispatcher();
+
+// Semua tanggal contoh DIHITUNG dari mesin kalender (tidak ada tanggal Masehi hardcode).
+const PRESETS = (() => {
+  let imlekYear = parseSolarInput(TODAY_ISO).y;
+  if (lunarToSolarIso(imlekYear, 1, 1) < TODAY_ISO) imlekYear += 1;
+  const imlek = lunarToSolarIso(imlekYear, 1, 1);
+  return {
+    imlekYear,
+    imlek,
+    cuSek: getCuSekDateForImlekYear(imlekYear),
+    tiKongSend: addDaysIso(lunarToSolarIso(imlekYear, 1, 9), -1),
+    cengBeng: getQingmingDateIso(imlekYear),
+  };
+})();
 
 const ui = {
   fontScale: 'font-normal',
@@ -33,7 +50,7 @@ const ui = {
   viewYear: parseSolarInput(TODAY_ISO).y,
   viewMonth: parseSolarInput(TODAY_ISO).m,
   selectedIso: TODAY_ISO,
-  simDateIso: '2027-02-06',
+  simDateIso: PRESETS.imlek,
   chatBubbles: [],
 };
 
@@ -397,8 +414,11 @@ function renderSimulator() {
 function renderAgendaList() {
   const listEl = document.getElementById('agenda-list');
   const rows = [];
-  let cursor = '2026-12-01';
-  while (cursor <= '2028-01-31') {
+  // Rentang: awal bulan ini s/d 1 hari sebelum Imlek tahun berikutnya + ~1 bulan (dihitung, bukan hardcode)
+  const t = parseSolarInput(TODAY_ISO);
+  let cursor = formatIsoDate(t.y, t.m, 1);
+  const endIso = addDaysIso(lunarToSolarIso(PRESETS.imlekYear + 1, 1, 1), 15);
+  while (cursor <= endIso) {
     const evs = getEventsOnCalendarDate(cursor, getModeOptions());
     if (evs.length > 0) {
       const info = getDayCalendarInfo(cursor);
@@ -500,7 +520,8 @@ document.getElementById('btn-today').addEventListener('click', () => {
   renderCalendar(); renderTearOff();
 });
 document.getElementById('btn-imlek').addEventListener('click', () => {
-  ui.viewYear = 2027; ui.viewMonth = 2; ui.selectedIso = '2027-02-06';
+  const p = parseSolarInput(PRESETS.imlek);
+  ui.viewYear = p.y; ui.viewMonth = p.m; ui.selectedIso = PRESETS.imlek;
   renderCalendar(); renderTearOff();
 });
 
@@ -510,13 +531,33 @@ document.getElementById('sim-date').addEventListener('change', (e) => {
   renderSimulator();
 });
 
-document.querySelectorAll('.btn-preset-date').forEach((b) => {
-  b.addEventListener('click', () => {
-    ui.simDateIso = b.dataset.presetDate;
-    ui.chatBubbles = [];
-    renderSimulator();
+function renderPresetButtons() {
+  const fmtShort = (iso) => {
+    const p = parseSolarInput(iso);
+    return `${p.d} ${BULAN_ID[p.m - 1].slice(0, 3)} ${p.y}`;
+  };
+  const cuSekInfo = getDayCalendarInfo(PRESETS.cuSek);
+  const items = [
+    { iso: PRESETS.cuSek, label: '🧧 Cu Sek (Malam Imlek)', sub: `${fmtShort(PRESETS.cuSek)} (${cuSekInfo.lunarMonth}/${cuSekInfo.lunarDay})` },
+    { iso: PRESETS.imlek, label: '🏮 Ce It + Imlek', sub: `${fmtShort(PRESETS.imlek)} (Gabung)` },
+    { iso: PRESETS.tiKongSend, label: '🌙 Ti Kong (H-1)', sub: `${fmtShort(PRESETS.tiKongSend)} 22:30 WIB` },
+    { iso: PRESETS.cengBeng, label: '🌿 Ceng Beng', sub: `${fmtShort(PRESETS.cengBeng)} 05:30 & 07:00` },
+  ];
+  const box = document.getElementById('preset-buttons');
+  box.innerHTML = items.map((it) => `
+    <button type="button" data-preset-date="${it.iso}" class="btn-preset-date px-2.5 py-2 rounded-xl surface-soft font-semibold cursor-pointer text-left">
+      ${it.label}<br><span class="text-xs font-normal text-muted">${it.sub}</span>
+    </button>`).join('');
+  box.querySelectorAll('.btn-preset-date').forEach((b) => {
+    b.addEventListener('click', () => {
+      ui.simDateIso = b.dataset.presetDate;
+      ui.chatBubbles = [];
+      renderSimulator();
+    });
   });
-});
+  document.getElementById('btn-imlek').textContent = `🏮 Imlek ${fmtShort(PRESETS.imlek)}`;
+}
+renderPresetButtons();
 
 document.getElementById('btn-sim-reset').addEventListener('click', () => {
   dispatcher.resetDate('ibu', ui.simDateIso);
