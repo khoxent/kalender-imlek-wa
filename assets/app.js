@@ -6,13 +6,17 @@
 
 import {
   BULAN_ID,
+  DEFAULT_USER_SEND_TZ,
   HARI_ID,
+  LUNAR_DAY_BOUNDARY_TZ,
   addDaysIso,
   formatGregorianId,
   formatIsoDate,
-  getDayCalendarInfo,
   getCuSekDateForImlekYear,
-  getTodayIsoInTimeZone,
+  getDayCalendarInfo,
+  getLunarBoundaryTodayIso,
+  getSupportedRangeWarning,
+  getUserSendTodayIso,
   lastDayOfLunarMonth,
   lunarToSolarIso,
   parseSolarInput,
@@ -27,15 +31,27 @@ import {
   getRemindersScheduledToSendOn,
 } from './events.js';
 
-import { resolveLunarFamilyDateInYear } from './family.js';
+import {
+  FAMILY_EVENT_TYPES,
+  MOURNING_CONVENTIONS,
+  RECIPIENT_SCOPES,
+  computeAges,
+  convertBidirectionalDate,
+  formatFamilyReminderMessage,
+  getBirthdayReminderSchedule,
+  resolveLunarFamilyDateInYear,
+  resolveNextFamilyOccurrence,
+} from './family.js';
 
-const TODAY_ISO = getTodayIsoInTimeZone('Asia/Jakarta');
+// Pemisahan zona waktu wajib (PLAN.md Fase 1):
+const LUNAR_TODAY_ISO = getLunarBoundaryTodayIso(); // UTC+8 (Asia/Hong_Kong, cocok Tong Shu)
+const TODAY_ISO = getUserSendTodayIso(DEFAULT_USER_SEND_TZ); // WIB (Asia/Jakarta, jam kirim user)
 const dispatcher = createReminderDispatcher();
 
 // Semua tanggal contoh DIHITUNG dari mesin kalender (tidak ada tanggal Masehi hardcode).
 const PRESETS = (() => {
-  let imlekYear = parseSolarInput(TODAY_ISO).y;
-  if (lunarToSolarIso(imlekYear, 1, 1) < TODAY_ISO) imlekYear += 1;
+  let imlekYear = parseSolarInput(LUNAR_TODAY_ISO).y;
+  if (lunarToSolarIso(imlekYear, 1, 1) < LUNAR_TODAY_ISO) imlekYear += 1;
   const imlek = lunarToSolarIso(imlekYear, 1, 1);
   return {
     imlekYear,
@@ -50,9 +66,10 @@ const ui = {
   fontScale: 'font-normal',
   lunarStyle: 'id', // 'id' | 'hokkien' | 'hanzi'
   mode: 'lengkap',  // 'lengkap' | 'usaha' | 'budaya'
-  viewYear: parseSolarInput(TODAY_ISO).y,
-  viewMonth: parseSolarInput(TODAY_ISO).m,
-  selectedIso: TODAY_ISO,
+  convMode: 'solar', // 'solar' | 'lunar'
+  viewYear: parseSolarInput(LUNAR_TODAY_ISO).y,
+  viewMonth: parseSolarInput(LUNAR_TODAY_ISO).m,
+  selectedIso: LUNAR_TODAY_ISO,
   simDateIso: PRESETS.imlek,
   chatBubbles: [],
 };
@@ -68,9 +85,9 @@ function getModeOptions() {
 // HEADER
 // =========================================================================
 function renderHeader() {
-  const today = getDayCalendarInfo(TODAY_ISO);
+  const today = getDayCalendarInfo(LUNAR_TODAY_ISO);
   document.getElementById('header-today').textContent =
-    `Hari ini: ${formatGregorianId(TODAY_ISO)} • Imlek ${today.fullLunarId} (${today.hokkienFull})`;
+    `Hari ini: ${formatGregorianId(LUNAR_TODAY_ISO)} • Imlek ${today.fullLunarId} (${today.hokkienFull}) • Batas Imlek UTC+8 (${LUNAR_DAY_BOUNDARY_TZ}) | Kirim WA ${DEFAULT_USER_SEND_TZ}`;
 
   // Cari jadwal sembahyang terdekat
   let cursor = TODAY_ISO;
@@ -173,6 +190,12 @@ function renderTearOff() {
 
 function renderCalendar() {
   document.getElementById('cal-title').textContent = `${BULAN_ID[ui.viewMonth - 1]} ${ui.viewYear}`;
+  const rangeWarn = getSupportedRangeWarning(ui.viewYear);
+  const warnEl = document.getElementById('cal-range-warning');
+  if (warnEl) {
+    warnEl.textContent = rangeWarn ? `⚠️ ${rangeWarn}` : '';
+    warnEl.classList.toggle('hidden', !rangeWarn);
+  }
   const daysInMonth = new Date(Date.UTC(ui.viewYear, ui.viewMonth, 0)).getUTCDate();
   const firstInfo = getDayCalendarInfo(formatIsoDate(ui.viewYear, ui.viewMonth, 1));
   const lastInfo = getDayCalendarInfo(formatIsoDate(ui.viewYear, ui.viewMonth, daysInMonth));
@@ -620,6 +643,7 @@ function computeNextOccurrenceForReminder(rem, fromIso = TODAY_ISO) {
   }
 
   // yearly or once lunar
+  let skipReason = '';
   for (let y = fromInfo.lunarYear; y <= fromInfo.lunarYear + 4; y++) {
     const occs = resolveLunarFamilyDateInYear({
       lunarMonth: rem.lunarMonth,
@@ -628,111 +652,143 @@ function computeNextOccurrenceForReminder(rem, fromIso = TODAY_ISO) {
       isBornLeapMonth: Boolean(rem.isBornLeapMonth),
       leapPolicy: rem.leapPolicy || 'normal_only',
     });
-    const upcoming = occs.find((o) => o.solarIso >= fromIso);
+    if (occs.length === 1 && occs[0].skipped) {
+      if (!skipReason) skipReason = occs[0].reason;
+      continue;
+    }
+    const upcoming = occs.find((o) => !o.skipped && o.solarIso >= fromIso);
     if (upcoming) {
-      return { iso: upcoming.solarIso, note: upcoming.note || '' };
+      return { iso: upcoming.solarIso, note: upcoming.note || '', skipReason };
     }
   }
-  return null;
+  return skipReason ? { skipped: true, reason: skipReason } : null;
 }
 
-// --- 4a. Alat Cek Tanggal Lahir Imlek & Shio ---
+// --- 4a. Alat Cek Tanggal Lahir Imlek & Shio (Konversi Dua Arah) ---
 function renderBirthConverter() {
   const dateInput = document.getElementById('conv-birth-date');
   const nameInput = document.getElementById('conv-name');
   const out = document.getElementById('conv-result');
   if (!dateInput || !out) return;
 
-  const birthIso = dateInput.value;
-  if (!birthIso) {
-    out.innerHTML = `<div class="text-muted">Pilih tanggal lahir Masehi di atas untuk melihat tanggal Imlek, Shio, dan jadwal ulang tahun Imlek berikutnya.</div>`;
-    return;
-  }
-
-  let birthInfo;
+  let converted;
   try {
-    birthInfo = getDayCalendarInfo(birthIso);
-  } catch {
-    out.innerHTML = `<div class="font-semibold" style="color: var(--red);">Tanggal berada di luar rentang tabel kalender (1901–2048).</div>`;
+    if (ui.convMode === 'lunar') {
+      const ly = Number(document.getElementById('conv-lunar-year')?.value);
+      const lm = Number(document.getElementById('conv-lunar-month')?.value);
+      const ld = Number(document.getElementById('conv-lunar-day')?.value);
+      const isLeap = Boolean(document.getElementById('conv-lunar-leap')?.checked);
+      if (!ly || !lm || !ld) {
+        out.innerHTML = `<div class="text-muted">Isi tahun, bulan, dan tanggal Imlek untuk melihat konversi Masehi, Shio, dan ultah berikutnya.</div>`;
+        return;
+      }
+      converted = convertBidirectionalDate({
+        inputMode: 'lunar',
+        lunarYear: ly,
+        lunarMonth: lm,
+        lunarDay: ld,
+        isLeapMonth: isLeap,
+      });
+    } else {
+      const birthIso = dateInput.value;
+      if (!birthIso) {
+        out.innerHTML = `<div class="text-muted">Pilih tanggal lahir Masehi atau Imlek di atas untuk melihat konversi 2 arah, Shio, usia KTP/Tionghoa, dan jadwal ulang tahun Imlek berikutnya.</div>`;
+        return;
+      }
+      converted = convertBidirectionalDate({ inputMode: 'solar', solarDate: birthIso });
+    }
+  } catch (err) {
+    out.innerHTML = `<div class="font-semibold" style="color: var(--red);">⚠️ ${escapeHtml(err.message)}</div>`;
     return;
   }
 
-  const todayInfo = getDayCalendarInfo(TODAY_ISO);
+  const birthInfo = converted.calendarInfo;
+  const todayInfo = getDayCalendarInfo(LUNAR_TODAY_ISO);
   let nextOcc = null;
   for (let y = todayInfo.lunarYear; y <= todayInfo.lunarYear + 2; y++) {
     const occs = resolveLunarFamilyDateInYear({
-      lunarMonth: birthInfo.lunarMonth,
-      lunarDay: birthInfo.lunarDay,
+      lunarMonth: converted.lunarMonth,
+      lunarDay: converted.lunarDay,
       targetLunarYear: y,
-      isBornLeapMonth: birthInfo.isLeapMonth,
+      isBornLeapMonth: converted.isLeapMonth,
       leapPolicy: 'normal_only',
     });
-    const found = occs.find((o) => o.solarIso >= TODAY_ISO);
+    const found = occs.find((o) => !o.skipped && o.solarIso >= LUNAR_TODAY_ISO);
     if (found) { nextOcc = found; break; }
   }
 
   const personLabel = (nameInput.value || '').trim() || 'Anggota Keluarga';
-  const countdown = nextOcc ? daysBetweenIso(TODAY_ISO, nextOcc.solarIso) : null;
+  const countdown = nextOcc ? daysBetweenIso(LUNAR_TODAY_ISO, nextOcc.solarIso) : null;
   const countdownText = countdown === 0 ? 'Hari ini!' : countdown > 0 ? `${countdown} hari lagi` : '';
+  const ages = nextOcc ? computeAges(converted.lunarYear, nextOcc.lunarYear) : null;
+  const sched = nextOcc ? getBirthdayReminderSchedule(nextOcc.solarIso, { isUltahBesar: Boolean(ages?.ultahBesar) }) : [];
 
   out.innerHTML = `
     <div class="space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="font-bold text-sm sm:text-base">${escapeHtml(personLabel)}</div>
-        <span class="px-2.5 py-1 rounded-full pill-gold text-xs font-bold">
-          ${birthInfo.yearShioEmoji} Shio ${birthInfo.yearShio} ${birthInfo.yearElement}
-        </span>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="px-2.5 py-1 rounded-full pill-gold text-xs font-bold">
+            ${birthInfo.yearShioEmoji} Shio ${birthInfo.yearShio} ${birthInfo.yearElement}
+          </span>
+          ${ages?.ultahBesar ? `<span class="px-2.5 py-1 rounded-full pill-red text-xs font-bold">🎂 ULTAH BESAR ${ages.usiaTionghoa} TH</span>` : ''}
+        </div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm">
         <div class="p-2.5 rounded-lg surface-card">
-          <div class="text-xs text-muted">Tanggal Lahir Masehi</div>
-          <div class="font-bold">${formatGregorianId(birthIso)}</div>
+          <div class="text-xs text-muted">Tanggal Lahir Masehi (KTP)</div>
+          <div class="font-bold">${formatGregorianId(converted.solarIso)}</div>
         </div>
         <div class="p-2.5 rounded-lg surface-card">
           <div class="text-xs text-muted">Tanggal Lahir Imlek (Lunar)</div>
           <div class="font-bold" style="color: var(--red);">${birthInfo.fullLunarId}</div>
-          <div class="text-xs text-muted">${birthInfo.hokkienFull} • ${birthInfo.zhMonth}${birthInfo.zhDay} (Thn Imlek ${birthInfo.lunarYear})</div>
+          <div class="text-xs text-muted">${birthInfo.hokkienFull} • ${birthInfo.zhMonth}${birthInfo.zhDay} (Thn Imlek ${converted.lunarYear})</div>
         </div>
       </div>
       ${nextOcc ? `
-        <div class="p-3 rounded-lg surface-card border" style="border-color: var(--border);">
-          <div class="text-xs text-muted">🎉 Ulang Tahun Imlek Berikutnya</div>
+        <div class="p-3 rounded-lg surface-card border space-y-1.5" style="border-color: var(--border);">
+          <div class="text-xs text-muted">🎉 Ulang Tahun Imlek Berikutnya (Diulang secara Lunar)</div>
           <div class="font-bold text-sm sm:text-base" style="color: var(--jade);">
-            ${formatGregorianId(nextOcc.solarIso)} <span class="text-xs font-semibold text-muted">(${countdownText})</span>
+            ${converted.lunarDay} bulan ${converted.lunarMonth} lunar → ${formatGregorianId(nextOcc.solarIso)} <span class="text-xs font-semibold text-muted">(${countdownText})</span>
           </div>
-          ${nextOcc.note ? `<div class="text-xs mt-1 font-semibold" style="color: var(--gold);">⚠️ Catatan: ${escapeHtml(nextOcc.note)}</div>` : ''}
+          ${ages ? `<div class="text-xs font-semibold">Usia KTP: <strong>${ages.usiaKtp} tahun</strong> • Usia Tionghoa (虚岁): <strong>${ages.usiaTionghoa} tahun</strong>${ages.ultahBesar ? ' — <strong style="color: var(--red);">ULTAH BESAR (+ Pengingat H-30 jamuan/kue persik)</strong>' : ''}</div>` : ''}
+          ${nextOcc.note ? `<div class="text-xs font-semibold" style="color: var(--gold);">⚠️ Catatan: ${escapeHtml(nextOcc.note)}</div>` : ''}
+          <div class="text-xs text-muted">⏰ Jadwal bertingkat: ${sched.map((s) => `${s.label} (${s.sendDateIso})`).join(' · ')}</div>
         </div>
-        <button id="btn-save-birth-reminder" type="button" class="btn-tap w-full py-2.5 px-4 rounded-xl btn-red font-bold text-xs sm:text-sm cursor-pointer">
-          ➕ Simpan Jadi Pengingat Ultah Lunar (${escapeHtml(personLabel)})
+        <button id="btn-save-birth-family" type="button" class="btn-tap w-full py-2.5 px-4 rounded-xl btn-red font-bold text-xs sm:text-sm cursor-pointer">
+          ➕ Simpan ke Daftar Tanggal Keluarga (${escapeHtml(personLabel)})
         </button>
       ` : ''}
     </div>
   `;
 
-  const saveBtn = document.getElementById('btn-save-birth-reminder');
+  const saveBtn = document.getElementById('btn-save-birth-family');
   if (saveBtn) {
     saveBtn.addEventListener('click', () => {
-      const title = `Ultah Lunar ${personLabel}`;
-      myReminders.unshift({
-        id: `birth_${Date.now()}`,
-        key: `birth_${birthIso}_${personLabel.toLowerCase()}`,
-        title,
-        calType: 'lunar',
-        repeat: 'yearly',
-        lunarMonth: birthInfo.lunarMonth,
-        lunarDay: birthInfo.lunarDay,
-        isBornLeapMonth: birthInfo.isLeapMonth,
-        leapPolicy: 'normal_only',
-        leadDays: [0, 1, 3],
-        time: '07:00',
-        recipients: ['Saya'],
-        notes: `Lahir Masehi ${formatGregorianId(birthIso)} • Shio ${birthInfo.yearShio} ${birthInfo.yearElement}.`,
-        active: true,
+      familyMembers.unshift({
+        id: `fam_${Date.now()}`,
+        user_id: 'ibu',
+        nama: personLabel,
+        hubungan: 'Keluarga',
+        jenis: 'ultah_lunar',
+        bulan_lunar: converted.lunarMonth,
+        hari_lunar: converted.lunarDay,
+        lahir_kabisat: converted.isLeapMonth,
+        bulan_masehi: converted.solarMonth,
+        hari_masehi: converted.solarDay,
+        tahun_lahir: converted.lunarYear,
+        tahun_wafat: null,
+        leap_policy: 'normal_only',
+        usia_tionghoa: false, // default KTP
+        penerima: 'semua',
+        perkiraan: false,
+        catatan_sesaji: `Lahir Masehi ${formatGregorianId(converted.solarIso)} • Shio ${birthInfo.yearShio} ${birthInfo.yearElement}. Siapkan mie panjang umur + telur merah.`,
+        aktif: true,
       });
-      saveMyReminders();
-      renderMyReminders();
+      saveFamilyMembers();
+      renderFamilyMembers();
       const fb = document.getElementById('quick-add-feedback');
-      if (fb) fb.textContent = `✓ "${title}" berhasil disimpan ke Daftar Pengingat Saya.`;
+      if (fb) fb.textContent = `✓ "${personLabel}" berhasil disimpan ke Daftar Tanggal Keluarga.`;
     });
   }
 }
@@ -820,11 +876,14 @@ function renderMyReminders() {
             </button>
           </div>
         </div>
-        ${next ? `
+        ${next && !next.skipped ? `
           <div class="font-semibold" style="color: var(--red);">
             📅 Berikutnya: ${formatGregorianId(next.iso)} (${daysLeft === 0 ? 'Hari ini' : `${daysLeft} hari lagi`}) • Imlek ${nextInfo.shortLunarId}
           </div>
           ${next.note ? `<div class="text-xs font-semibold" style="color: var(--gold);">⚠️ ${escapeHtml(next.note)}</div>` : ''}
+          ${next.skipReason ? `<div class="text-xs font-semibold" style="color: var(--gold);">ℹ️ ${escapeHtml(next.skipReason)}</div>` : ''}
+        ` : next && next.skipped ? `
+          <div class="text-xs font-semibold p-2 rounded-lg surface-card" style="color: var(--gold);">ℹ️ ${escapeHtml(next.reason)}</div>
         ` : ''}
         <div class="text-xs text-muted">
           ⏰ Kirim: <strong>${escapeHtml(leadText)}</strong> jam <strong>${escapeHtml(rem.time || '07:00')} WIB</strong> • 👥 Penerima: <strong>${escapeHtml(recText)}</strong>
@@ -854,10 +913,299 @@ function renderMyReminders() {
   });
 }
 
+// =========================================================================
+// TAB 4B: DAFTAR TANGGAL KELUARGA (FASE 2 — SCHEMA PLAN.md 5.6)
+// =========================================================================
+const STORAGE_KEY_FAMILY = 'kalender_imlek_wa_family_v2';
+
+function getDefaultFamilyMembers() {
+  // Contoh bawaan dihitung 100% dari mesin (input lahir Masehi Mama 1968-05-15 -> lunar 4/19)
+  const mamaConv = convertBidirectionalDate({ inputMode: 'solar', solarDate: '1968-05-15' });
+  return [
+    {
+      id: 'fam_mama_default',
+      user_id: 'ibu',
+      nama: 'Mama',
+      hubungan: 'Ibu',
+      jenis: 'ultah_lunar',
+      bulan_lunar: mamaConv.lunarMonth,
+      hari_lunar: mamaConv.lunarDay,
+      lahir_kabisat: mamaConv.isLeapMonth,
+      bulan_masehi: mamaConv.solarMonth,
+      hari_masehi: mamaConv.solarDay,
+      tahun_lahir: mamaConv.lunarYear,
+      tahun_wafat: null,
+      leap_policy: 'normal_only',
+      usia_tionghoa: false, // default KTP, keduanya tetap disimpan & ditampilkan
+      penerima: 'semua',
+      perkiraan: false,
+      catatan_sesaji: 'Kue persik (siu tho), mie panjang umur (misua), telur merah, jamuan keluarga.',
+      aktif: true,
+    },
+    {
+      id: 'fam_papa_default',
+      user_id: 'ibu',
+      nama: 'Papa',
+      hubungan: 'Ayah',
+      jenis: 'ji_ri',
+      bulan_lunar: 8,
+      hari_lunar: 12,
+      lahir_kabisat: false,
+      bulan_masehi: null,
+      hari_masehi: null,
+      tahun_lahir: null,
+      tahun_wafat: 2024,
+      leap_policy: 'normal_only',
+      usia_tionghoa: false,
+      penerima: 'semua',
+      perkiraan: true,
+      catatan_sesaji: 'buah, teh, gin cua, foto Papa',
+      aktif: true,
+    },
+  ];
+}
+
+function loadFamilyMembers() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_FAMILY);
+    if (!raw) return getDefaultFamilyMembers();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : getDefaultFamilyMembers();
+  } catch {
+    return getDefaultFamilyMembers();
+  }
+}
+
+let familyMembers = loadFamilyMembers();
+
+function saveFamilyMembers() {
+  try {
+    localStorage.setItem(STORAGE_KEY_FAMILY, JSON.stringify(familyMembers));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function renderFamilyMembers() {
+  const box = document.getElementById('family-members-list');
+  const countEl = document.getElementById('family-members-count');
+  if (!box || !countEl) return;
+
+  const activeCount = familyMembers.filter((m) => m.aktif).length;
+  countEl.textContent = `${activeCount} aktif / ${familyMembers.length} anggota`;
+
+  if (familyMembers.length === 0) {
+    box.innerHTML = `<div class="p-5 text-center rounded-xl surface-soft text-xs sm:text-sm text-muted">Belum ada data keluarga. Tambah melalui form di samping atau alat Cek Tanggal Lahir di atas.</div>`;
+    return;
+  }
+
+  box.innerHTML = familyMembers.map((m) => {
+    const typeMeta = FAMILY_EVENT_TYPES[m.jenis] || FAMILY_EVENT_TYPES.lain;
+    const occ = resolveNextFamilyOccurrence(m, LUNAR_TODAY_ISO);
+    const isBirthday = m.jenis === 'ultah_lunar' || m.jenis === 'ultah_masehi' || m.jenis === 'ultah_besar';
+    const isMemorial = m.jenis === 'ji_ri' || m.jenis === 'berkabung';
+    const targetYear = occ && !occ.skipped ? (occ.lunarYear || parseSolarInput(occ.solarIso).y) : null;
+    const ages = isBirthday && m.tahun_lahir && targetYear ? computeAges(m.tahun_lahir, targetYear) : null;
+    const sched = isBirthday && occ && !occ.skipped
+      ? getBirthdayReminderSchedule(occ.solarIso, { isUltahBesar: Boolean(ages?.ultahBesar || m.jenis === 'ultah_besar') })
+      : [];
+    const previewMsg = occ && !occ.skipped ? formatFamilyReminderMessage(m, occ, { daysBefore: 0 }) : '';
+    const daysLeft = occ && !occ.skipped ? daysBetweenIso(LUNAR_TODAY_ISO, occ.solarIso) : null;
+    const recLabel = RECIPIENT_SCOPES[m.penerima] || m.penerima || RECIPIENT_SCOPES.saya;
+
+    return `
+      <div class="p-3.5 rounded-xl surface-soft space-y-2 text-xs sm:text-sm ${m.aktif ? '' : 'opacity-60'}">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div class="font-bold text-sm sm:text-base flex flex-wrap items-center gap-1.5">
+              <span>${escapeHtml(m.nama)}${m.hubungan ? ` (${escapeHtml(m.hubungan)})` : ''}</span>
+              <span class="px-2 py-0.5 rounded-full surface-card text-[11px] font-semibold">${escapeHtml(typeMeta.label)}</span>
+              ${ages?.ultahBesar ? `<span class="px-2 py-0.5 rounded-full pill-red text-[11px] font-bold">🎂 ULTAH BESAR ${ages.usiaTionghoa} TH</span>` : ''}
+              ${m.perkiraan ? `<span class="px-2 py-0.5 rounded-full pill-gold text-[11px] font-bold">Perkiraan • Konfirmasi 1×/th</span>` : ''}
+            </div>
+            <div class="text-xs text-muted mt-0.5">
+              ${m.bulan_lunar ? `Lunar: Bln ${m.bulan_lunar} Tgl ${m.hari_lunar}${m.lahir_kabisat ? ' (Kabisat)' : ''}` : ''}
+              ${m.bulan_lunar && m.bulan_masehi ? ' • ' : ''}
+              ${m.bulan_masehi ? `Masehi: ${m.hari_masehi} ${BULAN_ID[m.bulan_masehi - 1]}${m.tahun_lahir ? ` ${m.tahun_lahir}` : ''}` : ''}
+              ${m.tahun_wafat ? ` • Wafat: ${m.tahun_wafat}` : ''}
+              ${m.bulan_lunar ? ` • Kabisat: ${LEAP_POLICY_LABELS[m.leap_policy || 'normal_only']}` : ''}
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-toggle-fam="${m.id}" class="btn-toggle-fam px-2.5 py-1.5 rounded-lg font-bold text-xs cursor-pointer ${m.aktif ? 'pill-gold' : 'surface-card text-muted'}">
+              ${m.aktif ? '✅ Aktif' : '⏸ Nonaktif'}
+            </button>
+            <button type="button" data-del-fam="${m.id}" class="btn-del-fam px-2.5 py-1.5 rounded-lg surface-card text-xs font-semibold cursor-pointer" title="Hapus">
+              🗑
+            </button>
+          </div>
+        </div>
+
+        ${occ && !occ.skipped ? `
+          <div class="font-semibold" style="color: ${isMemorial ? 'var(--ink)' : 'var(--red)'};">
+            ${isMemorial ? 'Jadwal berikutnya:' : '📅 Jadwal berikutnya:'} ${occ.lunarMonth ? `${occ.lunarDay} bulan ${occ.lunarMonth} lunar → ` : ''}${formatGregorianId(occ.solarIso)} (${daysLeft === 0 ? 'Hari ini' : `${daysLeft} hari lagi`})
+          </div>
+          ${occ.note ? `<div class="text-xs font-semibold" style="color: var(--gold);">⚠️ Catatan: ${escapeHtml(occ.note)}</div>` : ''}
+          ${occ.skipReason ? `<div class="text-xs font-semibold" style="color: var(--gold);">ℹ️ ${escapeHtml(occ.skipReason)}</div>` : ''}
+          ${occ.rangeWarning ? `<div class="text-xs font-semibold" style="color: var(--red);">⚠️ ${escapeHtml(occ.rangeWarning)}</div>` : ''}
+        ` : occ && occ.skipped ? `
+          <div class="text-xs font-semibold p-2 rounded-lg surface-card" style="color: var(--gold);">ℹ️ ${escapeHtml(occ.reason)}</div>
+        ` : ''}
+
+        ${ages ? `
+          <div class="text-xs">
+            Usia saat ultah ${targetYear}:
+            <strong class="${m.usia_tionghoa ? '' : 'underline'}">KTP ${ages.usiaKtp} th</strong> •
+            <strong class="${m.usia_tionghoa ? 'underline' : ''}">Tionghoa (虚岁) ${ages.usiaTionghoa} th</strong>
+            ${ages.ultahBesar ? ` — <strong style="color: var(--red);">ULTAH BESAR (+ Pengingat H-30 persiapan jamuan/kue persik)</strong>` : ''}
+          </div>
+        ` : ''}
+
+        ${sched.length > 0 ? `
+          <div class="text-xs text-muted">
+            ⏰ Pengingat bertingkat: ${sched.map((s) => `<strong>${s.label}</strong> (${s.sendDateIso}: ${s.task})`).join(' · ')}
+          </div>
+        ` : ''}
+
+        ${occ?.milestones ? `
+          <div class="p-2.5 rounded-lg surface-card text-xs space-y-1">
+            <div class="font-bold">Jadwal Masa Berkabung (${escapeHtml(MOURNING_CONVENTIONS[m.konvensi_berkabung || 'inclusive'])}) • <span class="px-1.5 py-0.5 rounded pill-red text-[10px]">NEEDS_VERIFICATION</span></div>
+            <div>${occ.milestones.map((ms) => `${ms.label}: <strong>${formatGregorianId(ms.solarIso)}</strong>`).join(' · ')}</div>
+          </div>
+        ` : ''}
+
+        ${previewMsg ? `
+          <div class="p-2.5 rounded-lg surface-card text-xs border" style="border-color: var(--border);">
+            <div class="text-[11px] text-muted mb-0.5">${isMemorial ? 'Pratinjau pesan WA (nada tenang, tanpa emoji ceria / kata "selamat"):' : 'Pratinjau pesan WA:'}</div>
+            <div class="font-medium">${escapeHtml(previewMsg)}</div>
+          </div>
+        ` : ''}
+
+        <div class="text-xs text-muted">
+          👥 Diingatkan: <strong>${escapeHtml(recLabel)}</strong>${m.catatan_sesaji ? ` • Sesaji/catatan: ${escapeHtml(m.catatan_sesaji)}` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  box.querySelectorAll('.btn-toggle-fam').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = familyMembers.find((f) => f.id === btn.dataset.toggleFam);
+      if (target) {
+        target.aktif = !target.aktif;
+        saveFamilyMembers();
+        renderFamilyMembers();
+      }
+    });
+  });
+
+  box.querySelectorAll('.btn-del-fam').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      familyMembers = familyMembers.filter((f) => f.id !== btn.dataset.delFam);
+      saveFamilyMembers();
+      renderFamilyMembers();
+    });
+  });
+}
+
 // --- 4d. Event Listeners Tab 4 ---
-document.getElementById('conv-birth-date').addEventListener('input', renderBirthConverter);
-document.getElementById('conv-birth-date').addEventListener('change', renderBirthConverter);
-document.getElementById('conv-name').addEventListener('input', renderBirthConverter);
+document.querySelectorAll('.btn-conv-mode').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    ui.convMode = btn.dataset.convMode;
+    document.querySelectorAll('.btn-conv-mode').forEach((x) => x.classList.toggle('btn-red', x.dataset.convMode === ui.convMode));
+    document.getElementById('conv-solar-wrap')?.classList.toggle('hidden', ui.convMode !== 'solar');
+    document.getElementById('conv-lunar-wrap')?.classList.toggle('hidden', ui.convMode !== 'lunar');
+    renderBirthConverter();
+  });
+});
+
+['conv-birth-date', 'conv-name', 'conv-lunar-year', 'conv-lunar-month', 'conv-lunar-day', 'conv-lunar-leap'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) {
+    el.addEventListener('input', renderBirthConverter);
+    el.addEventListener('change', renderBirthConverter);
+  }
+});
+
+function syncFamilyFormVisibility() {
+  const jenis = document.getElementById('fam-jenis')?.value || 'ultah_lunar';
+  const mode = document.getElementById('fam-input-mode')?.value || 'solar';
+  document.getElementById('fam-solar-box')?.classList.toggle('hidden', mode !== 'solar');
+  document.getElementById('fam-lunar-box')?.classList.toggle('hidden', mode !== 'lunar');
+  const isMemorial = jenis === 'ji_ri' || jenis === 'berkabung';
+  document.getElementById('fam-memorial-opts')?.classList.toggle('hidden', !isMemorial);
+  document.getElementById('fam-mourning-conv-wrap')?.classList.toggle('hidden', jenis !== 'berkabung');
+  document.getElementById('fam-age-opts')?.classList.toggle('hidden', isMemorial || jenis === 'lain');
+}
+document.getElementById('fam-jenis')?.addEventListener('change', syncFamilyFormVisibility);
+document.getElementById('fam-input-mode')?.addEventListener('change', syncFamilyFormVisibility);
+syncFamilyFormVisibility();
+
+document.getElementById('family-member-form')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const nama = document.getElementById('fam-nama').value.trim();
+  if (!nama) return;
+  const hubungan = document.getElementById('fam-hubungan').value.trim();
+  const jenis = document.getElementById('fam-jenis').value;
+  const inputMode = document.getElementById('fam-input-mode').value;
+  const leapPolicy = document.getElementById('fam-leap-policy').value;
+  const penerima = document.getElementById('fam-penerima').value;
+  const usiaTionghoa = Boolean(document.getElementById('fam-usia-tionghoa').checked);
+  const perkiraan = Boolean(document.getElementById('fam-perkiraan').checked);
+  const konvensiBerkabung = document.getElementById('fam-mourning-conv').value;
+  const catatanSesaji = document.getElementById('fam-sesaji').value.trim();
+
+  let conv;
+  try {
+    if (inputMode === 'lunar') {
+      conv = convertBidirectionalDate({
+        inputMode: 'lunar',
+        lunarYear: Number(document.getElementById('fam-lunar-year').value),
+        lunarMonth: Number(document.getElementById('fam-lunar-month').value),
+        lunarDay: Number(document.getElementById('fam-lunar-day').value),
+        isLeapMonth: Boolean(document.getElementById('fam-lahir-kabisat').checked),
+      });
+    } else {
+      const sDate = document.getElementById('fam-solar-date').value;
+      if (!sDate) return;
+      conv = convertBidirectionalDate({ inputMode: 'solar', solarDate: sDate });
+    }
+  } catch (err) {
+    const fb = document.getElementById('quick-add-feedback');
+    if (fb) fb.textContent = `⚠️ ${err.message}`;
+    return;
+  }
+
+  const isMemorial = jenis === 'ji_ri' || jenis === 'berkabung';
+  familyMembers.unshift({
+    id: `fam_${Date.now()}`,
+    user_id: 'ibu',
+    nama,
+    hubungan,
+    jenis,
+    bulan_lunar: conv.lunarMonth,
+    hari_lunar: conv.lunarDay,
+    lahir_kabisat: conv.isLeapMonth,
+    bulan_masehi: conv.solarMonth,
+    hari_masehi: conv.solarDay,
+    tahun_lahir: isMemorial ? null : conv.lunarYear,
+    tahun_wafat: isMemorial ? conv.lunarYear : null,
+    tanggal_wafat_masehi: jenis === 'berkabung' ? conv.solarIso : null,
+    konvensi_berkabung: jenis === 'berkabung' ? konvensiBerkabung : null,
+    leap_policy: leapPolicy,
+    usia_tionghoa: usiaTionghoa,
+    penerima,
+    perkiraan,
+    catatan_sesaji: catatanSesaji,
+    aktif: true,
+  });
+  saveFamilyMembers();
+  renderFamilyMembers();
+  e.target.reset();
+  syncFamilyFormVisibility();
+  const fb = document.getElementById('quick-add-feedback');
+  if (fb) fb.textContent = `✓ Data keluarga "${nama}" berhasil disimpan.`;
+});
 
 document.querySelectorAll('.btn-quick-add').forEach((btn) => {
   btn.addEventListener('click', () => handleQuickAdd(btn.dataset.quickAdd));
@@ -935,6 +1283,7 @@ function switchTab(tab) {
   if (tab === 'agenda') renderAgendaList();
   if (tab === 'family') {
     renderBirthConverter();
+    renderFamilyMembers();
     renderMyReminders();
   }
 }
@@ -1032,6 +1381,7 @@ function refreshAll() {
   renderSimulator();
   renderAgendaList();
   renderBirthConverter();
+  renderFamilyMembers();
   renderMyReminders();
 }
 

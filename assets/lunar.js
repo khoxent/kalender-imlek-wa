@@ -8,6 +8,16 @@
 export const SUPPORTED_MIN_YEAR = 2026;
 export const SUPPORTED_MAX_YEAR = 2035;
 
+// Pemisahan zona waktu wajib (PLAN.md Fase 1):
+// 1. Batas hari lunar mengikuti UTC+8 (Beijing/Hong Kong, cocok dengan Tong Shu).
+// 2. Jam kirim pesan mengikuti zona waktu user (default: Asia/Jakarta / WIB untuk Medan).
+export const LUNAR_DAY_BOUNDARY_TZ = 'Asia/Hong_Kong';
+export const DEFAULT_USER_SEND_TZ = 'Asia/Jakarta';
+export const TIMEZONE_CONFIG = Object.freeze({
+  lunarBoundaryTz: LUNAR_DAY_BOUNDARY_TZ,
+  defaultSendTz: DEFAULT_USER_SEND_TZ,
+});
+
 // Indeks 0 = tahun 1900. Mencakup 1900–2049 (sumber: PLAN.md Lampiran A).
 export const LUNAR_INFO = [
   0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,
@@ -57,6 +67,11 @@ function assertYearInTable(y) {
 
 export function isWithinSupportedRange(year) {
   return year >= SUPPORTED_MIN_YEAR && year <= SUPPORTED_MAX_YEAR;
+}
+
+export function getSupportedRangeWarning(year) {
+  if (isWithinSupportedRange(year)) return null;
+  return `Tahun ${year} di luar rentang dukungan resmi (${SUPPORTED_MIN_YEAR}–${SUPPORTED_MAX_YEAR}). Hasil tetap dihitung dari tabel 1900–2049, namun harap verifikasi ulang ke Tong Shu / Hong Kong Observatory.`;
 }
 
 export function leapMonthOf(y) {
@@ -137,10 +152,24 @@ export function formatGregorianId(iso) {
 }
 
 /**
- * Mengembalikan tanggal hari ini sesuai zona waktu user (default: Asia/Jakarta / WIB).
+ * Mengembalikan tanggal hari ini sesuai zona waktu tertentu.
  */
-export function getTodayIsoInTimeZone(timeZone = 'Asia/Jakarta') {
-  return new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
+export function getTodayIsoInTimeZone(timeZone = DEFAULT_USER_SEND_TZ, now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone }).format(now);
+}
+
+/**
+ * Tanggal hari ini menurut batas hari lunar (UTC+8 / Asia/Hong_Kong, cocok Tong Shu).
+ */
+export function getLunarBoundaryTodayIso(now = new Date()) {
+  return getTodayIsoInTimeZone(LUNAR_DAY_BOUNDARY_TZ, now);
+}
+
+/**
+ * Tanggal hari ini menurut zona waktu kirim user (default: Asia/Jakarta / WIB).
+ */
+export function getUserSendTodayIso(userTimeZone = DEFAULT_USER_SEND_TZ, now = new Date()) {
+  return getTodayIsoInTimeZone(userTimeZone, now);
 }
 
 /**
@@ -256,7 +285,8 @@ export function getDayCalendarInfo(iso) {
     lunarMonth: lunar.month,
     lunarDay: lunar.day,
     isLeapMonth: lunar.isLeapMonth,
-    outOfSupportedRange: lunar.outOfSupportedRange,
+    outOfSupportedRange: lunar.outOfSupportedRange || !isWithinSupportedRange(y),
+    supportedRangeWarning: getSupportedRangeWarning(y),
     yearShio: SHIO_ID[yearBranchIdx],
     yearShioEmoji: SHIO_EMOJI[yearBranchIdx],
     yearElement: ELEMEN_ID[yearStemIdx],
