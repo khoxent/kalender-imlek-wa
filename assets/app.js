@@ -13,6 +13,7 @@ import {
   getDayCalendarInfo,
   getCuSekDateForImlekYear,
   getTodayIsoInTimeZone,
+  lastDayOfLunarMonth,
   lunarToSolarIso,
   parseSolarInput,
 } from './lunar.js';
@@ -25,6 +26,8 @@ import {
   getQingmingDateIso,
   getRemindersScheduledToSendOn,
 } from './events.js';
+
+import { resolveLunarFamilyDateInYear } from './family.js';
 
 const TODAY_ISO = getTodayIsoInTimeZone('Asia/Jakarta');
 const dispatcher = createReminderDispatcher();
@@ -853,6 +856,7 @@ function renderMyReminders() {
 
 // --- 4d. Event Listeners Tab 4 ---
 document.getElementById('conv-birth-date').addEventListener('input', renderBirthConverter);
+document.getElementById('conv-birth-date').addEventListener('change', renderBirthConverter);
 document.getElementById('conv-name').addEventListener('input', renderBirthConverter);
 
 document.querySelectorAll('.btn-quick-add').forEach((btn) => {
