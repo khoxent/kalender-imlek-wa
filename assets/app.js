@@ -466,17 +466,473 @@ function renderAgendaList() {
 }
 
 // =========================================================================
+// TAB 4: KELUARGA & PENGINGAT SAYA (SEMUA TANGGAL DIHITUNG DARI MESIN)
+// =========================================================================
+const STORAGE_KEY_REMINDERS = 'kalender_imlek_wa_reminders_v1';
+
+const LEAP_POLICY_LABELS = {
+  normal_only: 'Bulan normal saja',
+  both: 'Bulan normal & kabisat (2×)',
+  leap_only: 'Bulan kabisat saja',
+};
+
+const REPEAT_LABELS = {
+  yearly: 'Tahunan',
+  monthly: 'Bulanan',
+  once: 'Sekali saja',
+};
+
+function daysBetweenIso(fromIso, toIso) {
+  const a = parseSolarInput(fromIso);
+  const b = parseSolarInput(toIso);
+  const msA = Date.UTC(a.y, a.m - 1, a.d);
+  const msB = Date.UTC(b.y, b.m - 1, b.d);
+  return Math.round((msB - msA) / 86400000);
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getDefaultReminders() {
+  return [
+    {
+      id: 'default_ce_it',
+      key: 'default_ce_it',
+      title: 'Sembahyang Ce It (Setiap Tanggal 1 Imlek)',
+      calType: 'lunar',
+      repeat: 'monthly',
+      lunarMonth: 1,
+      lunarDay: 1,
+      leapPolicy: 'normal_only',
+      leadDays: [0, 1],
+      time: '07:00',
+      recipients: ['Saya'],
+      notes: 'Hio, buah, teh 3 cup, kue. Bersihkan altar dulu ya.',
+      active: true,
+    },
+    {
+      id: 'default_cap_go',
+      key: 'default_cap_go',
+      title: 'Sembahyang Cap Go (Setiap Tanggal 15 Imlek)',
+      calType: 'lunar',
+      repeat: 'monthly',
+      lunarMonth: 1,
+      lunarDay: 15,
+      leapPolicy: 'normal_only',
+      leadDays: [0, 1],
+      time: '07:00',
+      recipients: ['Saya'],
+      notes: 'Hio, buah, teh 3 cup, kue.',
+      active: true,
+    },
+  ];
+}
+
+function loadMyReminders() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_REMINDERS);
+    if (!raw) return getDefaultReminders();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : getDefaultReminders();
+  } catch {
+    return getDefaultReminders();
+  }
+}
+
+let myReminders = loadMyReminders();
+
+function saveMyReminders() {
+  try {
+    localStorage.setItem(STORAGE_KEY_REMINDERS, JSON.stringify(myReminders));
+  } catch {
+    // Ignore storage quota errors in private mode
+  }
+}
+
+function computeNextOccurrenceForReminder(rem, fromIso = TODAY_ISO) {
+  const fromParts = parseSolarInput(fromIso);
+  const fromInfo = getDayCalendarInfo(fromIso);
+
+  if (rem.calType === 'solar_term' && rem.solarTerm === 'qingming') {
+    let iso = getQingmingDateIso(fromParts.y);
+    if (iso < fromIso) iso = getQingmingDateIso(fromParts.y + 1);
+    return { iso, note: 'Solar term Ceng Beng (NEEDS_VERIFICATION)' };
+  }
+
+  if (rem.calType === 'solar') {
+    if (!rem.solarDate) return null;
+    const p = parseSolarInput(rem.solarDate);
+    if (rem.repeat === 'once') {
+      return { iso: rem.solarDate, note: '' };
+    }
+    if (rem.repeat === 'monthly') {
+      let y = fromParts.y;
+      let m = fromParts.m;
+      for (let i = 0; i < 14; i++) {
+        const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+        const d = Math.min(p.d, last);
+        const iso = formatIsoDate(y, m, d);
+        if (iso >= fromIso) {
+          return { iso, note: d < p.d ? `bulan ini hanya ${last} hari` : '' };
+        }
+        m += 1;
+        if (m > 12) { m = 1; y += 1; }
+      }
+    }
+    // yearly solar
+    for (let dy = 0; dy <= 2; dy++) {
+      const y = fromParts.y + dy;
+      const last = new Date(Date.UTC(y, p.m, 0)).getUTCDate();
+      const d = Math.min(p.d, last);
+      const iso = formatIsoDate(y, p.m, d);
+      if (iso >= fromIso) {
+        return { iso, note: d < p.d ? `digeser ke tgl ${d}` : '' };
+      }
+    }
+    return null;
+  }
+
+  // calType === 'lunar'
+  if (rem.repeat === 'monthly') {
+    let cursor = fromIso;
+    for (let i = 0; i <= 70; i++) {
+      const info = getDayCalendarInfo(cursor);
+      const maxD = lastDayOfLunarMonth(info.lunarYear, info.lunarMonth, info.isLeapMonth);
+      const targetD = Math.min(rem.lunarDay, maxD);
+      if (info.lunarDay === targetD) {
+        const shifted = targetD < rem.lunarDay;
+        return {
+          iso: cursor,
+          note: shifted ? `bulan ini hanya ${maxD} hari (digeser dari tgl ${rem.lunarDay} ke ${targetD})` : '',
+        };
+      }
+      cursor = addDaysIso(cursor, 1);
+    }
+    return null;
+  }
+
+  // yearly or once lunar
+  for (let y = fromInfo.lunarYear; y <= fromInfo.lunarYear + 4; y++) {
+    const occs = resolveLunarFamilyDateInYear({
+      lunarMonth: rem.lunarMonth,
+      lunarDay: rem.lunarDay,
+      targetLunarYear: y,
+      isBornLeapMonth: Boolean(rem.isBornLeapMonth),
+      leapPolicy: rem.leapPolicy || 'normal_only',
+    });
+    const upcoming = occs.find((o) => o.solarIso >= fromIso);
+    if (upcoming) {
+      return { iso: upcoming.solarIso, note: upcoming.note || '' };
+    }
+  }
+  return null;
+}
+
+// --- 4a. Alat Cek Tanggal Lahir Imlek & Shio ---
+function renderBirthConverter() {
+  const dateInput = document.getElementById('conv-birth-date');
+  const nameInput = document.getElementById('conv-name');
+  const out = document.getElementById('conv-result');
+  if (!dateInput || !out) return;
+
+  const birthIso = dateInput.value;
+  if (!birthIso) {
+    out.innerHTML = `<div class="text-muted">Pilih tanggal lahir Masehi di atas untuk melihat tanggal Imlek, Shio, dan jadwal ulang tahun Imlek berikutnya.</div>`;
+    return;
+  }
+
+  let birthInfo;
+  try {
+    birthInfo = getDayCalendarInfo(birthIso);
+  } catch {
+    out.innerHTML = `<div class="font-semibold" style="color: var(--red);">Tanggal berada di luar rentang tabel kalender (1901–2048).</div>`;
+    return;
+  }
+
+  const todayInfo = getDayCalendarInfo(TODAY_ISO);
+  let nextOcc = null;
+  for (let y = todayInfo.lunarYear; y <= todayInfo.lunarYear + 2; y++) {
+    const occs = resolveLunarFamilyDateInYear({
+      lunarMonth: birthInfo.lunarMonth,
+      lunarDay: birthInfo.lunarDay,
+      targetLunarYear: y,
+      isBornLeapMonth: birthInfo.isLeapMonth,
+      leapPolicy: 'normal_only',
+    });
+    const found = occs.find((o) => o.solarIso >= TODAY_ISO);
+    if (found) { nextOcc = found; break; }
+  }
+
+  const personLabel = (nameInput.value || '').trim() || 'Anggota Keluarga';
+  const countdown = nextOcc ? daysBetweenIso(TODAY_ISO, nextOcc.solarIso) : null;
+  const countdownText = countdown === 0 ? 'Hari ini!' : countdown > 0 ? `${countdown} hari lagi` : '';
+
+  out.innerHTML = `
+    <div class="space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="font-bold text-sm sm:text-base">${escapeHtml(personLabel)}</div>
+        <span class="px-2.5 py-1 rounded-full pill-gold text-xs font-bold">
+          ${birthInfo.yearShioEmoji} Shio ${birthInfo.yearShio} ${birthInfo.yearElement}
+        </span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm">
+        <div class="p-2.5 rounded-lg surface-card">
+          <div class="text-xs text-muted">Tanggal Lahir Masehi</div>
+          <div class="font-bold">${formatGregorianId(birthIso)}</div>
+        </div>
+        <div class="p-2.5 rounded-lg surface-card">
+          <div class="text-xs text-muted">Tanggal Lahir Imlek (Lunar)</div>
+          <div class="font-bold" style="color: var(--red);">${birthInfo.fullLunarId}</div>
+          <div class="text-xs text-muted">${birthInfo.hokkienFull} • ${birthInfo.zhMonth}${birthInfo.zhDay} (Thn Imlek ${birthInfo.lunarYear})</div>
+        </div>
+      </div>
+      ${nextOcc ? `
+        <div class="p-3 rounded-lg surface-card border" style="border-color: var(--border);">
+          <div class="text-xs text-muted">🎉 Ulang Tahun Imlek Berikutnya</div>
+          <div class="font-bold text-sm sm:text-base" style="color: var(--jade);">
+            ${formatGregorianId(nextOcc.solarIso)} <span class="text-xs font-semibold text-muted">(${countdownText})</span>
+          </div>
+          ${nextOcc.note ? `<div class="text-xs mt-1 font-semibold" style="color: var(--gold);">⚠️ Catatan: ${escapeHtml(nextOcc.note)}</div>` : ''}
+        </div>
+        <button id="btn-save-birth-reminder" type="button" class="btn-tap w-full py-2.5 px-4 rounded-xl btn-red font-bold text-xs sm:text-sm cursor-pointer">
+          ➕ Simpan Jadi Pengingat Ultah Lunar (${escapeHtml(personLabel)})
+        </button>
+      ` : ''}
+    </div>
+  `;
+
+  const saveBtn = document.getElementById('btn-save-birth-reminder');
+  if (saveBtn) {
+    saveBtn.addEventListener('click', () => {
+      const title = `Ultah Lunar ${personLabel}`;
+      myReminders.unshift({
+        id: `birth_${Date.now()}`,
+        key: `birth_${birthIso}_${personLabel.toLowerCase()}`,
+        title,
+        calType: 'lunar',
+        repeat: 'yearly',
+        lunarMonth: birthInfo.lunarMonth,
+        lunarDay: birthInfo.lunarDay,
+        isBornLeapMonth: birthInfo.isLeapMonth,
+        leapPolicy: 'normal_only',
+        leadDays: [0, 1, 3],
+        time: '07:00',
+        recipients: ['Saya'],
+        notes: `Lahir Masehi ${formatGregorianId(birthIso)} • Shio ${birthInfo.yearShio} ${birthInfo.yearElement}.`,
+        active: true,
+      });
+      saveMyReminders();
+      renderMyReminders();
+      const fb = document.getElementById('quick-add-feedback');
+      if (fb) fb.textContent = `✓ "${title}" berhasil disimpan ke Daftar Pengingat Saya.`;
+    });
+  }
+}
+
+// --- 4b. Tambah Cepat 1 Klik ---
+const QUICK_ADD_PACKS = {
+  kwan_im: [
+    { key: 'qa_kwan_im_2_19', title: 'Sejit Kwan Im Po Sat (Kelahiran)', calType: 'lunar', repeat: 'yearly', lunarMonth: 2, lunarDay: 19, leapPolicy: 'normal_only', leadDays: [0, 1], time: '07:00', recipients: ['Saya'], notes: 'Buah segar, bunga, air teh, hidangan vegetarian.' },
+    { key: 'qa_kwan_im_6_19', title: 'Sejit Kwan Im Po Sat (Penerangan)', calType: 'lunar', repeat: 'yearly', lunarMonth: 6, lunarDay: 19, leapPolicy: 'normal_only', leadDays: [0, 1], time: '07:00', recipients: ['Saya'], notes: 'Buah segar, bunga, air teh, hidangan vegetarian.' },
+    { key: 'qa_kwan_im_9_19', title: 'Sejit Kwan Im Po Sat (Nirwana)', calType: 'lunar', repeat: 'yearly', lunarMonth: 9, lunarDay: 19, leapPolicy: 'normal_only', leadDays: [0, 1], time: '07:00', recipients: ['Saya'], notes: 'Buah segar, bunga, air teh, hidangan vegetarian.' },
+  ],
+  pek_kong: [
+    { key: 'qa_pek_kong_2_2', title: 'Sejit Tua Pek Kong / Hok Tek Ceng Sin (Thau Ge)', calType: 'lunar', repeat: 'yearly', lunarMonth: 2, lunarDay: 2, leapPolicy: 'normal_only', leadDays: [0, 1], time: '07:00', recipients: ['Saya'], notes: 'Buah, kue, teh, hio, kim cua (termasuk tradisi usaha/toko).' },
+    { key: 'qa_pek_kong_12_16', title: 'Tua Pek Kong / Boe Ge (Tutup Tahun Usaha)', calType: 'lunar', repeat: 'yearly', lunarMonth: 12, lunarDay: 16, leapPolicy: 'normal_only', leadDays: [0, 1], time: '07:00', recipients: ['Saya'], notes: 'Sembahyang syukur akhir tahun & makan bersama.' },
+  ],
+  ti_kong: [
+    { key: 'qa_ti_kong_1_9', title: 'Sembahyang Ti Kong (Kirim H-1 Malam)', calType: 'lunar', repeat: 'yearly', lunarMonth: 1, lunarDay: 9, leapPolicy: 'normal_only', leadDays: [1], time: '22:30', recipients: ['Saya'], notes: 'Tebu, kue keranjang, hong kue, buah, hio besar. Altar menghadap keluar.' },
+  ],
+  ceng_beng: [
+    { key: 'qa_ceng_beng', title: 'Ceng Beng (Ziarah Kubur)', calType: 'solar_term', solarTerm: 'qingming', repeat: 'yearly', leadDays: [0, 1, 7], time: '05:30', recipients: ['Saya'], notes: 'Kirim 05:30 & 07:00 WIB. Bunga, buah, kue, kim cua & gin cua, teh. Berangkat pagi.' },
+  ],
+};
+
+function handleQuickAdd(packId) {
+  const pack = QUICK_ADD_PACKS[packId] || [];
+  let added = 0;
+  for (const item of pack) {
+    if (!myReminders.some((r) => r.key === item.key)) {
+      myReminders.unshift({ ...item, id: `${item.key}_${Date.now()}_${added}`, active: true });
+      added += 1;
+    }
+  }
+  saveMyReminders();
+  renderMyReminders();
+  const fb = document.getElementById('quick-add-feedback');
+  if (fb) {
+    fb.textContent = added > 0
+      ? `✓ ${added} pengingat berhasil ditambahkan ke Daftar Pengingat Saya.`
+      : 'Semua jadwal dari paket ini sudah ada di Daftar Pengingat Saya.';
+  }
+}
+
+// --- 4c. Render Daftar Pengingat WhatsApp Saya ---
+function renderMyReminders() {
+  const box = document.getElementById('my-reminders-list');
+  const countEl = document.getElementById('my-reminders-count');
+  if (!box || !countEl) return;
+
+  const activeCount = myReminders.filter((r) => r.active).length;
+  countEl.textContent = `${activeCount} aktif / ${myReminders.length} total`;
+
+  if (myReminders.length === 0) {
+    box.innerHTML = `<div class="p-5 text-center rounded-xl surface-soft text-xs sm:text-sm text-muted">Belum ada pengingat. Gunakan tombol "Tambah Cepat", alat Cek Tanggal Lahir, atau form Buat Pengingat Sendiri.</div>`;
+    return;
+  }
+
+  box.innerHTML = myReminders.map((rem) => {
+    const next = computeNextOccurrenceForReminder(rem, TODAY_ISO);
+    const nextInfo = next ? getDayCalendarInfo(next.iso) : null;
+    const daysLeft = next ? daysBetweenIso(TODAY_ISO, next.iso) : null;
+    const ruleText = rem.calType === 'solar_term'
+      ? 'Solar Term Tahunan (otomatis)'
+      : rem.calType === 'solar'
+        ? `Masehi (${rem.solarDate}) • ${REPEAT_LABELS[rem.repeat] || rem.repeat}`
+        : rem.repeat === 'monthly'
+          ? `Imlek Tgl ${rem.lunarDay} • Bulanan`
+          : `Imlek Bln ${rem.lunarMonth} Tgl ${rem.lunarDay} • ${REPEAT_LABELS[rem.repeat] || rem.repeat} • Kabisat: ${LEAP_POLICY_LABELS[rem.leapPolicy || 'normal_only']}`;
+
+    const leadText = (rem.leadDays || [0]).map((d) => (Number(d) === 0 ? 'Hari-H' : `H-${d}`)).join(', ');
+    const recText = (rem.recipients && rem.recipients.length > 0 ? rem.recipients : ['Saya']).join(', ');
+
+    return `
+      <div class="p-3.5 rounded-xl surface-soft space-y-2 text-xs sm:text-sm ${rem.active ? '' : 'opacity-60'}">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div class="font-bold text-sm sm:text-base">${escapeHtml(rem.title)}</div>
+            <div class="text-xs text-muted">${escapeHtml(ruleText)}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-toggle-rem="${rem.id}" class="btn-toggle-rem px-2.5 py-1.5 rounded-lg font-bold text-xs cursor-pointer ${rem.active ? 'pill-gold' : 'surface-card text-muted'}">
+              ${rem.active ? '✅ Aktif' : '⏸ Nonaktif'}
+            </button>
+            <button type="button" data-del-rem="${rem.id}" class="btn-del-rem px-2.5 py-1.5 rounded-lg surface-card text-xs font-semibold cursor-pointer" title="Hapus">
+              🗑
+            </button>
+          </div>
+        </div>
+        ${next ? `
+          <div class="font-semibold" style="color: var(--red);">
+            📅 Berikutnya: ${formatGregorianId(next.iso)} (${daysLeft === 0 ? 'Hari ini' : `${daysLeft} hari lagi`}) • Imlek ${nextInfo.shortLunarId}
+          </div>
+          ${next.note ? `<div class="text-xs font-semibold" style="color: var(--gold);">⚠️ ${escapeHtml(next.note)}</div>` : ''}
+        ` : ''}
+        <div class="text-xs text-muted">
+          ⏰ Kirim: <strong>${escapeHtml(leadText)}</strong> jam <strong>${escapeHtml(rem.time || '07:00')} WIB</strong> • 👥 Penerima: <strong>${escapeHtml(recText)}</strong>
+        </div>
+        ${rem.notes ? `<div class="text-xs text-muted">🧺 ${escapeHtml(rem.notes)}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+
+  box.querySelectorAll('.btn-toggle-rem').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = myReminders.find((r) => r.id === btn.dataset.toggleRem);
+      if (target) {
+        target.active = !target.active;
+        saveMyReminders();
+        renderMyReminders();
+      }
+    });
+  });
+
+  box.querySelectorAll('.btn-del-rem').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      myReminders = myReminders.filter((r) => r.id !== btn.dataset.delRem);
+      saveMyReminders();
+      renderMyReminders();
+    });
+  });
+}
+
+// --- 4d. Event Listeners Tab 4 ---
+document.getElementById('conv-birth-date').addEventListener('input', renderBirthConverter);
+document.getElementById('conv-name').addEventListener('input', renderBirthConverter);
+
+document.querySelectorAll('.btn-quick-add').forEach((btn) => {
+  btn.addEventListener('click', () => handleQuickAdd(btn.dataset.quickAdd));
+});
+
+function syncCustomFormVisibility() {
+  const calType = document.getElementById('rem-cal-type').value;
+  const repeat = document.getElementById('rem-repeat').value;
+  document.getElementById('rem-lunar-fields').classList.toggle('hidden', calType !== 'lunar');
+  document.getElementById('rem-solar-fields').classList.toggle('hidden', calType !== 'solar');
+  document.getElementById('rem-lunar-month-wrap').classList.toggle('hidden', calType === 'lunar' && repeat === 'monthly');
+}
+document.getElementById('rem-cal-type').addEventListener('change', syncCustomFormVisibility);
+document.getElementById('rem-repeat').addEventListener('change', syncCustomFormVisibility);
+syncCustomFormVisibility();
+
+document.getElementById('custom-reminder-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const title = document.getElementById('rem-title').value.trim();
+  if (!title) return;
+
+  const calType = document.getElementById('rem-cal-type').value;
+  const repeat = document.getElementById('rem-repeat').value;
+  const lunarMonth = Number(document.getElementById('rem-lunar-month').value) || 1;
+  const lunarDay = Math.min(30, Math.max(1, Number(document.getElementById('rem-lunar-day').value) || 1));
+  const leapPolicy = document.getElementById('rem-leap-policy').value;
+  const solarDate = document.getElementById('rem-solar-date').value;
+  if (calType === 'solar' && !solarDate) return;
+
+  const leadDays = Array.from(document.querySelectorAll('input[name="rem-lead"]:checked')).map((c) => Number(c.value));
+  const time = document.getElementById('rem-time').value;
+  const recipients = Array.from(document.querySelectorAll('input[name="rem-recipient"]:checked')).map((c) => c.value);
+  const extraRaw = document.getElementById('rem-extra-recipients').value.trim();
+  if (extraRaw) {
+    extraRaw.split(',').map((s) => s.trim()).filter(Boolean).forEach((s) => recipients.push(s));
+  }
+  const notes = document.getElementById('rem-notes').value.trim();
+
+  myReminders.unshift({
+    id: `custom_${Date.now()}`,
+    key: `custom_${Date.now()}`,
+    title,
+    calType,
+    repeat,
+    lunarMonth,
+    lunarDay,
+    leapPolicy,
+    solarDate,
+    leadDays: leadDays.length > 0 ? leadDays : [0],
+    time,
+    recipients: recipients.length > 0 ? recipients : ['Saya'],
+    notes,
+    active: true,
+  });
+  saveMyReminders();
+  renderMyReminders();
+
+  e.target.reset();
+  syncCustomFormVisibility();
+  const fb = document.getElementById('quick-add-feedback');
+  if (fb) fb.textContent = `✓ Pengingat "${title}" berhasil disimpan.`;
+});
+
+// =========================================================================
 // NAVIGATION & EVENTS
 // =========================================================================
 function switchTab(tab) {
   document.querySelectorAll('.nav-btn').forEach((b) => {
     b.setAttribute('aria-selected', b.dataset.tab === tab ? 'true' : 'false');
   });
-  ['calendar', 'today-wa', 'agenda'].forEach((id) => {
+  ['calendar', 'today-wa', 'agenda', 'family'].forEach((id) => {
     document.getElementById(`panel-${id}`).classList.toggle('hidden', id !== tab);
   });
   if (tab === 'today-wa') renderSimulator();
   if (tab === 'agenda') renderAgendaList();
+  if (tab === 'family') {
+    renderBirthConverter();
+    renderMyReminders();
+  }
 }
 
 document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
@@ -571,6 +1027,8 @@ function refreshAll() {
   renderCalendar();
   renderSimulator();
   renderAgendaList();
+  renderBirthConverter();
+  renderMyReminders();
 }
 
 refreshAll();

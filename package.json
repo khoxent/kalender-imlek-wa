@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Kalender Imlek WA — Pengingat Sembahyang Tionghoa Medan & Tanggal Keluarga",
   "scripts": {
-    "test": "node --test tests/golden.test.js"
+    "test": "node tests/golden.test.js"
   },
   "engines": {
     "node": ">=20.0.0"
