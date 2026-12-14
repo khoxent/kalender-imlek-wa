@@ -33,9 +33,12 @@ import {
   createReminderDispatcher,
   getEventsOnCalendarDate,
   getRemindersScheduledToSendOn,
+  planDailySlotBatches,
 } from '../assets/events.js';
 
 import {
+  DEFAULT_MOURNING_CONVENTION,
+  buildFamilyWhatsAppPayload,
   computeAges,
   computeMourningMilestones,
   convertBidirectionalDate,
@@ -43,6 +46,15 @@ import {
   getBirthdayReminderSchedule,
   resolveLunarFamilyDateInYear,
 } from '../assets/family.js';
+
+import {
+  DAILY_RUN_SLOTS,
+  createFonnteProvider,
+  createMetaCloudProvider,
+  createWhatsAppReminderEngine,
+  isAllowedByQuietHours,
+  parseButtonPayload,
+} from '../assets/whatsapp.js';
 
 let passed = 0;
 let failed = 0;
@@ -411,6 +423,227 @@ checkBlock('F2.11.masaBerkabung(inclusive vs exclusive + NEEDS_VERIFICATION)', (
   assert.ok(inc.every((m) => m.needsVerification === true));
   assert.ok(exc.every((m) => m.needsVerification === true));
   return 'inclusive 7h=2027-01-16, exclusive 7h=2027-01-17 (NEEDS_VERIFICATION)';
+});
+
+// =========================================================================
+// Syarat S1, S2, S3 & Fase 3: Mesin Pengingat & WhatsApp (9 assertions)
+// =========================================================================
+async function checkBlockAsync(label, fn) {
+  try {
+    const summary = await fn();
+    passed += 1;
+    console.log(`${label} -> ${summary} PASS`);
+  } catch (err) {
+    failed += 1;
+    console.log(`${label} -> FAIL (${err.message})`);
+  }
+}
+
+checkBlock('S1.perSlotBirthday(Mama H-30 vs Hari-H + Tgl 19 Bln 4 Imlek)', () => {
+  const mama = {
+    id: 'fam_mama',
+    nama: 'Mama',
+    jenis: 'ultah_lunar',
+    tahun_lahir: 1968,
+    usia_tionghoa: false,
+  };
+  const occ = { solarIso: '2027-05-24', lunarYear: 2027, lunarMonth: 4, lunarDay: 19, isLeapMonth: false, note: '' };
+  const h30 = buildFamilyWhatsAppPayload(mama, occ, { daysBefore: 30, userId: 'ibu' });
+  const h0 = buildFamilyWhatsAppPayload(mama, occ, { daysBefore: 0, userId: 'ibu' });
+  assert.notEqual(h30.text, h0.text);
+  assert.match(h30.text, /30 hari lagi Ultah Besar Mama/);
+  assert.match(h30.text, /Tgl 19 Bln 4 Imlek/);
+  assert.match(h30.text, /kue persik/i);
+  assert.doesNotMatch(h30.text, /Pengingat Hari-H|Hari ini ultah/i);
+  assert.match(h0.text, /Hari ini ultah Mama/);
+  assert.match(h0.text, /Tgl 19 Bln 4 Imlek/);
+  assert.doesNotMatch(h0.text, /30 hari lagi/i);
+  assert.equal(h30.buttons.length, 3);
+  assert.equal(h0.buttons.length, 3);
+  assert.equal(h0.buttons[0].label, '✅ Sudah ucapkan');
+  assert.equal(h0.buttons[1].label, '📞 Ingatkan anak');
+  return 'H-30 beda dari Hari-H, pakai "Tgl 19 Bln 4 Imlek", 3 tombol';
+});
+
+checkBlock('S1.perSlotJiRi(Papa H-7 vs Hari-H)', () => {
+  const papa = { nama: 'Papa', jenis: 'ji_ri', tahun_wafat: 2024, perkiraan: true, catatan_sesaji: 'buah, teh, gin cua, foto Papa' };
+  const occ = { solarIso: '2027-09-12', lunarYear: 2027, lunarMonth: 8, lunarDay: 12, isLeapMonth: false, note: '' };
+  const h7 = formatFamilyReminderMessage(papa, occ, { daysBefore: 7 });
+  const h0 = formatFamilyReminderMessage(papa, occ, { daysBefore: 0 });
+  assert.notEqual(h7, h0);
+  assert.match(h7, /^7 hari lagi peringatan 3 tahun Papa/);
+  assert.match(h7, /Tgl 12 Bln 8 Imlek/);
+  assert.match(h0, /^Hari ini peringatan 3 tahun Papa/);
+  assert.doesNotMatch(h7 + h0, /selamat|[🎂🎉🏮🧧✨]/iu);
+  return 'H-7 beda dari Hari-H, tenang tanpa selamat/emoji';
+});
+
+await checkBlockAsync('S2.merge4SlotsNoDrop(4 agenda beda slot -> <=3 pesan, 0 hilang)', async () => {
+  const events4 = [
+    { id: 'ceng_beng', name: 'Ceng Beng', shortName: 'Ceng Beng', slots: ['05:30', '07:00'], perlengkapan: 'Bunga & buah.' },
+    { id: 'ce_it', name: 'Sembahyang Ce It', shortName: 'Ce It', slots: ['07:00', '13:00'], perlengkapan: 'Hio & teh.' },
+    { id: 'sejit_kwan_im', name: 'Sejit Kwan Im', shortName: 'Kwan Im', slots: ['13:00'], perlengkapan: 'Hidangan vegetarian.' },
+    { id: 'ultah_mama', name: 'Ultah Mama', shortName: 'Ultah Mama', slots: ['17:00'], perlengkapan: 'Mie panjang umur.' },
+  ];
+  const plan = planDailySlotBatches(events4, { maxMessagesPerDay: 3 });
+  assert.ok(plan.slots.length <= 3);
+  assert.equal(plan.overflowMerged, true);
+  assert.ok(plan.founderWarning && plan.founderWarning.length > 0);
+
+  const mockSent = [];
+  const engine = createWhatsAppReminderEngine({
+    provider: { name: 'mock', async kirimPesan(n, i, t) { mockSent.push({ n, i, t }); return { ok: true, biaya: 0 }; } },
+  });
+  const run = await engine.runDayForUser({ userId: 'ibu1', nomor: '628123456', sendDateIso: '2027-04-05', events: events4 });
+  assert.ok(run.sentMessages.length <= 3);
+  const coveredIds = new Set(run.sentMessages.flatMap((m) => m.eventIds));
+  for (const ev of events4) {
+    assert.ok(coveredIds.has(ev.id), `Agenda ${ev.id} tidak boleh hilang`);
+  }
+  return `4 agenda -> ${run.sentMessages.length} pesan, semua 4 hadir + founderWarning`;
+});
+
+checkBlock('S3.targetYearGuard(lahir 1945-03-10 -> ultah 2027 normal) & fullDeathDate', () => {
+  const conv = convertBidirectionalDate({ inputMode: 'solar', solarDate: '1945-03-10' });
+  const u2027 = resolveLunarFamilyDateInYear({
+    lunarMonth: conv.lunarMonth,
+    lunarDay: conv.lunarDay,
+    targetLunarYear: 2027,
+  });
+  assert.equal(u2027.length, 1);
+  assert.equal(u2027[0].rangeWarning, null, 'Guard 2026-2035 berlaku pada tahun target 2027, bukan tahun lahir 1945');
+  assert.equal(DEFAULT_MOURNING_CONVENTION, 'inclusive');
+  const papaDeath = convertBidirectionalDate({ inputMode: 'lunar', lunarYear: 2024, lunarMonth: 8, lunarDay: 12 });
+  assert.equal(papaDeath.solarIso, '2024-09-14');
+  const milestones = computeMourningMilestones(papaDeath.solarIso, DEFAULT_MOURNING_CONVENTION);
+  assert.equal(milestones.length, 5);
+  return `lahir 1945->ultah 2027=${u2027[0].solarIso} (warning=null), default=${DEFAULT_MOURNING_CONVENTION}, papaWafat=2024-09-14`;
+});
+
+checkBlock('F3.1.dailySlotsAndQuietHours(06:00-21:00 kecuali acara khusus)', () => {
+  assert.deepEqual(DAILY_RUN_SLOTS, ['06:45', '13:00', '17:00', '22:30']);
+  assert.equal(isAllowedByQuietHours('05:30'), false);
+  assert.equal(isAllowedByQuietHours('05:30', { allowSpecialTime: true }), true);
+  assert.equal(isAllowedByQuietHours('06:45'), true);
+  assert.equal(isAllowedByQuietHours('22:30'), false);
+  assert.equal(isAllowedByQuietHours('22:30', { allowSpecialTime: true }), true);
+  return '06:00-21:00 aktif, 05:30/22:30 hanya untuk acara khusus';
+});
+
+await checkBlockAsync('F3.2.buttonsPayloadsSnoozeMax2AndStopReset', async () => {
+  const p = parseButtonPayload('DONE:ce_it:2027-02-06');
+  assert.deepEqual(p, { action: 'DONE', targetId: 'ce_it', dateIso: '2027-02-06' });
+
+  const engine = createWhatsAppReminderEngine({
+    provider: { name: 'mock', async kirimPesan() { return { ok: true, biaya: 0 }; } },
+  });
+  // Wajib 3 tombol
+  await assert.rejects(
+    () => engine.dispatchSingle({ userId: 'u1', nomor: '6281', agendaId: 'a1', tanggal: '2027-02-06', jam: '06:45', isi: 'tes', tombol: [{ label: '1', payload: 'DONE:a1:2027-02-06' }] }),
+    /tepat 3 tombol/i
+  );
+  // SNOOZE maks 2x
+  assert.equal(engine.handleWebhookPayload('SNOOZE:a1:2027-02-06', { userIdOverride: 'u1', currentTimeHHMM: '06:45' }).ok, true);
+  assert.equal(engine.handleWebhookPayload('SNOOZE:a1:2027-02-06', { userIdOverride: 'u1', currentTimeHHMM: '07:45' }).ok, true);
+  const s3 = engine.handleWebhookPayload('SNOOZE:a1:2027-02-06', { userIdOverride: 'u1', currentTimeHHMM: '08:45' });
+  assert.equal(s3.ok, false);
+  assert.equal(s3.reason, 'MAX_SNOOZE_2X');
+
+  // STOP hari ini, besok reset otomatis
+  engine.handleWebhookPayload('STOP:u2:2027-02-05');
+  const buttons3 = [
+    { label: '✅ Sudah sembahyang', payload: 'DONE:a1:2027-02-05' },
+    { label: '⏰ Nanti 1 jam', payload: 'SNOOZE:a1:2027-02-05' },
+    { label: '🔕 Stop hari ini', payload: 'STOP:u2:2027-02-05' },
+  ];
+  const rSame = await engine.dispatchSingle({ userId: 'u2', nomor: '6282', agendaId: 'a1', tanggal: '2027-02-05', jam: '06:45', isi: 'tes', tombol: buttons3 });
+  assert.equal(rSame.sent, false);
+  assert.equal(rSame.reason, 'STOPPED_TODAY');
+  const rNext = await engine.dispatchSingle({ userId: 'u2', nomor: '6282', agendaId: 'a1', tanggal: '2027-02-06', jam: '06:45', isi: 'tes', tombol: buttons3 });
+  assert.equal(rNext.sent, true);
+  return '3 tombol wajib, SNOOZE maks 2x, STOP reset besok';
+});
+
+await checkBlockAsync('F3.3.idempotencyAndAppendOnlyLogSchema', async () => {
+  const engine = createWhatsAppReminderEngine({
+    provider: { name: 'fonnte', async kirimPesan() { return { ok: true, biaya: 0 }; } },
+  });
+  assert.equal(typeof engine.resetDate, 'undefined', 'Produksi tidak boleh punya resetDate/hapus log');
+  const buttons3 = [
+    { label: '✅ Sudah sembahyang', payload: 'DONE:ce_it:2027-01-08' },
+    { label: '⏰ Nanti 1 jam', payload: 'SNOOZE:ce_it:2027-01-08' },
+    { label: '🔕 Stop hari ini', payload: 'STOP:ibu:2027-01-08' },
+  ];
+  const r1 = await engine.dispatchSingle({ userId: 'ibu', nomor: '6281', agendaId: 'ce_it', tanggal: '2027-01-08', jam: '06:45', isi: 'Ce It', tombol: buttons3 });
+  const r2 = await engine.dispatchSingle({ userId: 'ibu', nomor: '6281', agendaId: 'ce_it', tanggal: '2027-01-08', jam: '06:45', isi: 'Ce It', tombol: buttons3 });
+  assert.equal(r1.sent, true);
+  assert.equal(r2.sent, false);
+  assert.equal(r2.reason, 'DUPLICATE_IDEMPOTENT');
+  const logs = engine.getLogRows();
+  assert.equal(logs.length, 1);
+  assert.deepEqual(Object.keys(logs[0]), ['timestamp', 'user_id', 'agenda_id', 'jam', 'status', 'provider', 'error', 'biaya']);
+  return 'idempoten + log append-only sesuai schema 6.6';
+});
+
+await checkBlockAsync('F3.4.retry3xAndFounderAlertOver20Pct', async () => {
+  const attemptsByPhone = new Map();
+  const founderAlerts = [];
+  const engine = createWhatsAppReminderEngine({
+    founderPhone: '628999FOUNDER',
+    provider: {
+      name: 'mock',
+      async kirimPesan(nomor, isi) {
+        if (nomor === '628999FOUNDER') { founderAlerts.push(isi); return { ok: true, biaya: 0 }; }
+        const n = (attemptsByPhone.get(nomor) || 0) + 1;
+        attemptsByPhone.set(nomor, n);
+        // u_retry gagal 2x lalu sukses di percobaan ke-3; u_fail selalu gagal
+        if (nomor === '628_retry' && n < 3) throw new Error('timeout');
+        if (nomor.startsWith('628_fail')) throw new Error('provider down');
+        return { ok: true, biaya: 0 };
+      },
+    },
+  });
+  const btns = [
+    { label: '✅ Sudah sembahyang', payload: 'DONE:ce_it:2027-02-06' },
+    { label: '⏰ Nanti 1 jam', payload: 'SNOOZE:ce_it:2027-02-06' },
+    { label: '🔕 Stop hari ini', payload: 'STOP:u:2027-02-06' },
+  ];
+  const batch = await engine.runBatch([
+    { userId: 'u_ok', nomor: '628_ok', agendaId: 'ce_it', tanggal: '2027-02-06', jam: '06:45', isi: 'ok', tombol: btns },
+    { userId: 'u_retry', nomor: '628_retry', agendaId: 'ce_it', tanggal: '2027-02-06', jam: '06:45', isi: 'retry', tombol: btns },
+    { userId: 'u_fail1', nomor: '628_fail1', agendaId: 'ce_it', tanggal: '2027-02-06', jam: '06:45', isi: 'fail1', tombol: btns },
+    { userId: 'u_fail2', nomor: '628_fail2', agendaId: 'ce_it', tanggal: '2027-02-06', jam: '06:45', isi: 'fail2', tombol: btns },
+  ]);
+  assert.equal(attemptsByPhone.get('628_retry'), 3);
+  assert.equal(attemptsByPhone.get('628_fail1'), 3);
+  assert.equal(batch.sent, 2);
+  assert.equal(batch.failed, 2);
+  assert.equal(batch.founderAlertSent, true);
+  assert.equal(founderAlerts.length, 1);
+  return 'retry 3x sukses + 50% gagal memicu alert founder';
+});
+
+await checkBlockAsync('F3.5.providerAbstraction(Fonnte vs Meta Cloud API)', async () => {
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return { ok: true, status: 200 };
+  };
+  const fonnte = createFonnteProvider({ token: 'tok_pilot', fetchImpl: fakeFetch });
+  const meta = createMetaCloudProvider({ accessToken: 'tok_prod', phoneNumberId: '12345', fetchImpl: fakeFetch });
+  const btns = [
+    { label: '✅ Sudah ucapkan', payload: 'DONE:mama:2027-05-24' },
+    { label: '📞 Ingatkan anak', payload: 'REMIND_CHILD:mama:2027-05-24' },
+    { label: '🔕 Stop hari ini', payload: 'STOP:ibu:2027-05-24' },
+  ];
+  const e1 = createWhatsAppReminderEngine({ provider: fonnte });
+  const e2 = createWhatsAppReminderEngine({ provider: meta });
+  assert.equal((await e1.dispatchSingle({ userId: 'ibu', nomor: '62811', agendaId: 'mama', tanggal: '2027-05-24', jam: '06:45', isi: 'Ultah Mama', tombol: btns })).sent, true);
+  assert.equal((await e2.dispatchSingle({ userId: 'ibu', nomor: '62811', agendaId: 'mama', tanggal: '2027-05-24', jam: '06:45', isi: 'Ultah Mama', tombol: btns })).sent, true);
+  assert.match(calls[0].url, /fonnte\.com/);
+  assert.match(calls[1].url, /graph\.facebook\.com\/v21\.0\/12345\/messages/);
+  assert.equal(calls[1].body.interactive.action.buttons.length, 3);
+  return '1 abstraksi kirimPesan -> Fonnte & Meta Cloud API';
 });
 
 console.log(`TOTAL: ${passed} passed, ${failed} failed`);

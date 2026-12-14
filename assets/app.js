@@ -35,9 +35,11 @@ import {
   FAMILY_EVENT_TYPES,
   MOURNING_CONVENTIONS,
   RECIPIENT_SCOPES,
+  buildFamilyWhatsAppPayload,
   computeAges,
   convertBidirectionalDate,
   formatFamilyReminderMessage,
+  formatLunarPhraseId,
   getBirthdayReminderSchedule,
   resolveLunarFamilyDateInYear,
   resolveNextFamilyOccurrence,
@@ -67,6 +69,7 @@ const ui = {
   lunarStyle: 'id', // 'id' | 'hokkien' | 'hanzi'
   mode: 'lengkap',  // 'lengkap' | 'usaha' | 'budaya'
   convMode: 'solar', // 'solar' | 'lunar'
+  familyPreviewSlot: {}, // memberId -> daysBefore (30 | 7 | 3 | 1 | 0)
   viewYear: parseSolarInput(LUNAR_TODAY_ISO).y,
   viewMonth: parseSolarInput(LUNAR_TODAY_ISO).m,
   selectedIso: LUNAR_TODAY_ISO,
@@ -749,7 +752,7 @@ function renderBirthConverter() {
         <div class="p-3 rounded-lg surface-card border space-y-1.5" style="border-color: var(--border);">
           <div class="text-xs text-muted">🎉 Ulang Tahun Imlek Berikutnya (Diulang secara Lunar)</div>
           <div class="font-bold text-sm sm:text-base" style="color: var(--jade);">
-            ${converted.lunarDay} bulan ${converted.lunarMonth} lunar → ${formatGregorianId(nextOcc.solarIso)} <span class="text-xs font-semibold text-muted">(${countdownText})</span>
+            ${formatLunarPhraseId(converted.lunarMonth, converted.lunarDay, converted.isLeapMonth)} → ${formatGregorianId(nextOcc.solarIso)} <span class="text-xs font-semibold text-muted">(${countdownText})</span>
           </div>
           ${ages ? `<div class="text-xs font-semibold">Usia KTP: <strong>${ages.usiaKtp} tahun</strong> • Usia Tionghoa (虚岁): <strong>${ages.usiaTionghoa} tahun</strong>${ages.ultahBesar ? ' — <strong style="color: var(--red);">ULTAH BESAR (+ Pengingat H-30 jamuan/kue persik)</strong>' : ''}</div>` : ''}
           ${nextOcc.note ? `<div class="text-xs font-semibold" style="color: var(--gold);">⚠️ Catatan: ${escapeHtml(nextOcc.note)}</div>` : ''}
@@ -916,11 +919,12 @@ function renderMyReminders() {
 // =========================================================================
 // TAB 4B: DAFTAR TANGGAL KELUARGA (FASE 2 — SCHEMA PLAN.md 5.6)
 // =========================================================================
-const STORAGE_KEY_FAMILY = 'kalender_imlek_wa_family_v2';
+const STORAGE_KEY_FAMILY = 'kalender_imlek_wa_family_v3';
 
 function getDefaultFamilyMembers() {
-  // Contoh bawaan dihitung 100% dari mesin (input lahir Masehi Mama 1968-05-15 -> lunar 4/19)
+  // Contoh bawaan dihitung 100% dari mesin (Mama lahir 1968-05-15 -> Tgl 19 Bln 4 Imlek; Papa wafat 2024 Tgl 12 Bln 8 Imlek -> tanggal lengkap 2024-09-14)
   const mamaConv = convertBidirectionalDate({ inputMode: 'solar', solarDate: '1968-05-15' });
+  const papaConv = convertBidirectionalDate({ inputMode: 'lunar', lunarYear: 2024, lunarMonth: 8, lunarDay: 12 });
   return [
     {
       id: 'fam_mama_default',
@@ -935,6 +939,7 @@ function getDefaultFamilyMembers() {
       hari_masehi: mamaConv.solarDay,
       tahun_lahir: mamaConv.lunarYear,
       tahun_wafat: null,
+      tanggal_wafat_masehi: null,
       leap_policy: 'normal_only',
       usia_tionghoa: false, // default KTP, keduanya tetap disimpan & ditampilkan
       penerima: 'semua',
@@ -948,13 +953,14 @@ function getDefaultFamilyMembers() {
       nama: 'Papa',
       hubungan: 'Ayah',
       jenis: 'ji_ri',
-      bulan_lunar: 8,
-      hari_lunar: 12,
-      lahir_kabisat: false,
-      bulan_masehi: null,
-      hari_masehi: null,
+      bulan_lunar: papaConv.lunarMonth,
+      hari_lunar: papaConv.lunarDay,
+      lahir_kabisat: papaConv.isLeapMonth,
+      bulan_masehi: papaConv.solarMonth,
+      hari_masehi: papaConv.solarDay,
       tahun_lahir: null,
-      tahun_wafat: 2024,
+      tahun_wafat: papaConv.lunarYear,
+      tanggal_wafat_masehi: papaConv.solarIso, // S3: simpan tanggal wafat LENGKAP
       leap_policy: 'normal_only',
       usia_tionghoa: false,
       penerima: 'semua',
@@ -1006,15 +1012,23 @@ function renderFamilyMembers() {
     const isMemorial = m.jenis === 'ji_ri' || m.jenis === 'berkabung';
     const targetYear = occ && !occ.skipped ? (occ.lunarYear || parseSolarInput(occ.solarIso).y) : null;
     const ages = isBirthday && m.tahun_lahir && targetYear ? computeAges(m.tahun_lahir, targetYear) : null;
+    const isBig = Boolean(ages?.ultahBesar || m.jenis === 'ultah_besar');
     const sched = isBirthday && occ && !occ.skipped
-      ? getBirthdayReminderSchedule(occ.solarIso, { isUltahBesar: Boolean(ages?.ultahBesar || m.jenis === 'ultah_besar') })
+      ? getBirthdayReminderSchedule(occ.solarIso, { isUltahBesar: isBig })
       : [];
-    const previewMsg = occ && !occ.skipped ? formatFamilyReminderMessage(m, occ, { daysBefore: 0 }) : '';
+
+    const slotOptions = isBirthday
+      ? (isBig ? [30, 7, 3, 1, 0] : [7, 3, 1, 0])
+      : [7, 3, 1, 0];
+    const selectedDaysBefore = ui.familyPreviewSlot[m.id] !== undefined ? ui.familyPreviewSlot[m.id] : 0;
+    const waPayload = occ && !occ.skipped
+      ? buildFamilyWhatsAppPayload(m, occ, { daysBefore: selectedDaysBefore, userId: m.user_id || 'ibu' })
+      : null;
     const daysLeft = occ && !occ.skipped ? daysBetweenIso(LUNAR_TODAY_ISO, occ.solarIso) : null;
     const recLabel = RECIPIENT_SCOPES[m.penerima] || m.penerima || RECIPIENT_SCOPES.saya;
 
     return `
-      <div class="p-3.5 rounded-xl surface-soft space-y-2 text-xs sm:text-sm ${m.aktif ? '' : 'opacity-60'}">
+      <div class="p-3.5 rounded-xl surface-soft space-y-2 text-xs sm:text-sm ${m.aktif ? '' : 'opacity-60'}" data-family-card="${m.id}">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
             <div class="font-bold text-sm sm:text-base flex flex-wrap items-center gap-1.5">
@@ -1024,10 +1038,10 @@ function renderFamilyMembers() {
               ${m.perkiraan ? `<span class="px-2 py-0.5 rounded-full pill-gold text-[11px] font-bold">Perkiraan • Konfirmasi 1×/th</span>` : ''}
             </div>
             <div class="text-xs text-muted mt-0.5">
-              ${m.bulan_lunar ? `Lunar: Bln ${m.bulan_lunar} Tgl ${m.hari_lunar}${m.lahir_kabisat ? ' (Kabisat)' : ''}` : ''}
+              ${m.bulan_lunar ? `Lunar: ${formatLunarPhraseId(m.bulan_lunar, m.hari_lunar, m.lahir_kabisat)}` : ''}
               ${m.bulan_lunar && m.bulan_masehi ? ' • ' : ''}
-              ${m.bulan_masehi ? `Masehi: ${m.hari_masehi} ${BULAN_ID[m.bulan_masehi - 1]}${m.tahun_lahir ? ` ${m.tahun_lahir}` : ''}` : ''}
-              ${m.tahun_wafat ? ` • Wafat: ${m.tahun_wafat}` : ''}
+              ${m.bulan_masehi ? `Masehi: ${m.hari_masehi} ${BULAN_ID[m.bulan_masehi - 1]}${m.tahun_lahir ? ` ${m.tahun_lahir}` : (m.tahun_wafat ? ` ${m.tahun_wafat}` : '')}` : ''}
+              ${m.tanggal_wafat_masehi ? ` • Wafat: ${m.tanggal_wafat_masehi}` : (m.tahun_wafat ? ` • Wafat: ${m.tahun_wafat}` : '')}
               ${m.bulan_lunar ? ` • Kabisat: ${LEAP_POLICY_LABELS[m.leap_policy || 'normal_only']}` : ''}
             </div>
           </div>
@@ -1043,7 +1057,7 @@ function renderFamilyMembers() {
 
         ${occ && !occ.skipped ? `
           <div class="font-semibold" style="color: ${isMemorial ? 'var(--ink)' : 'var(--red)'};">
-            ${isMemorial ? 'Jadwal berikutnya:' : '📅 Jadwal berikutnya:'} ${occ.lunarMonth ? `${occ.lunarDay} bulan ${occ.lunarMonth} lunar → ` : ''}${formatGregorianId(occ.solarIso)} (${daysLeft === 0 ? 'Hari ini' : `${daysLeft} hari lagi`})
+            ${isMemorial ? 'Jadwal berikutnya:' : '📅 Jadwal berikutnya:'} ${occ.lunarMonth ? `${formatLunarPhraseId(occ.lunarMonth, occ.lunarDay, occ.isLeapMonth)} → ` : ''}${formatGregorianId(occ.solarIso)} (${daysLeft === 0 ? 'Hari ini' : `${daysLeft} hari lagi`})
           </div>
           ${occ.note ? `<div class="text-xs font-semibold" style="color: var(--gold);">⚠️ Catatan: ${escapeHtml(occ.note)}</div>` : ''}
           ${occ.skipReason ? `<div class="text-xs font-semibold" style="color: var(--gold);">ℹ️ ${escapeHtml(occ.skipReason)}</div>` : ''}
@@ -1074,10 +1088,22 @@ function renderFamilyMembers() {
           </div>
         ` : ''}
 
-        ${previewMsg ? `
-          <div class="p-2.5 rounded-lg surface-card text-xs border" style="border-color: var(--border);">
-            <div class="text-[11px] text-muted mb-0.5">${isMemorial ? 'Pratinjau pesan WA (nada tenang, tanpa emoji ceria / kata "selamat"):' : 'Pratinjau pesan WA:'}</div>
-            <div class="font-medium">${escapeHtml(previewMsg)}</div>
+        ${waPayload ? `
+          <div class="p-2.5 rounded-lg surface-card text-xs border space-y-2" style="border-color: var(--border);">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <span class="text-[11px] text-muted">${isMemorial ? 'Pratinjau pesan WA per slot (tenang, tanpa emoji ceria / "selamat"):' : 'Pratinjau pesan WA per slot (klik untuk cek isi tiap hari kirim):'}</span>
+              <div class="flex flex-wrap gap-1">
+                ${slotOptions.map((d) => `
+                  <button type="button" data-fam-slot="${m.id}:${d}" class="btn-fam-slot px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer ${selectedDaysBefore === d ? 'btn-red' : 'surface-soft'}">
+                    ${d === 0 ? 'Hari-H' : `H-${d}`}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="font-medium" data-fam-preview-text="${m.id}">${escapeHtml(waPayload.text)}</div>
+            <div class="flex flex-wrap gap-1.5 pt-1 border-t" style="border-color: var(--border);">
+              ${waPayload.buttons.map((b) => `<span class="px-2 py-0.5 rounded-md surface-soft text-[11px] font-semibold">${escapeHtml(b.label)}</span>`).join('')}
+            </div>
           </div>
         ` : ''}
 
@@ -1087,6 +1113,14 @@ function renderFamilyMembers() {
       </div>
     `;
   }).join('');
+
+  box.querySelectorAll('.btn-fam-slot').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [famId, daysStr] = btn.dataset.famSlot.split(':');
+      ui.familyPreviewSlot[famId] = Number(daysStr);
+      renderFamilyMembers();
+    });
+  });
 
   box.querySelectorAll('.btn-toggle-fam').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1190,7 +1224,7 @@ document.getElementById('family-member-form')?.addEventListener('submit', (e) =>
     hari_masehi: conv.solarDay,
     tahun_lahir: isMemorial ? null : conv.lunarYear,
     tahun_wafat: isMemorial ? conv.lunarYear : null,
-    tanggal_wafat_masehi: jenis === 'berkabung' ? conv.solarIso : null,
+    tanggal_wafat_masehi: isMemorial ? conv.solarIso : null, // S3: selalu simpan tanggal wafat lengkap
     konvensi_berkabung: jenis === 'berkabung' ? konvensiBerkabung : null,
     leap_policy: leapPolicy,
     usia_tionghoa: usiaTionghoa,

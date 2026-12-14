@@ -433,16 +433,93 @@ export function buildMergedAgendaTitle(events) {
   return events.map((e) => e.shortName || e.name).join(' + ');
 }
 
+function slotToMinutes(slot) {
+  const [h, m] = String(slot).split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+/**
+ * S2: Merencanakan pengiriman harian maksimal 3 pesan/user/hari TANPA PERNAH MEMBUANG AGENDA.
+ * Jika total slot unik dari semua agenda pada 1 tanggal > 3 (mis. 05:30, 07:00, 13:00, 17:00):
+ * - Pilih 3 slot tujuan (awal, tengah, akhir) agar sebaran pagi-siang-sore tetap rapi.
+ * - Setiap agenda dari slot berlebih DIGABUNG ke slot tujuan terdekat (tidak ada agenda hilang).
+ * - Menghasilkan founderWarning agar terlihat oleh founder.
+ */
+export function planDailySlotBatches(events, { maxMessagesPerDay = 3 } = {}) {
+  const slotToEvents = new Map();
+  for (const ev of events) {
+    const evSlots = Array.isArray(ev.slots) && ev.slots.length > 0 ? ev.slots : ['07:00'];
+    for (const s of evSlots) {
+      if (!slotToEvents.has(s)) slotToEvents.set(s, []);
+      const list = slotToEvents.get(s);
+      if (!list.some((x) => x.id === ev.id)) list.push(ev);
+    }
+  }
+
+  const allSlots = Array.from(slotToEvents.keys()).sort();
+  if (allSlots.length <= maxMessagesPerDay) {
+    const batches = allSlots.map((slotTime) => ({
+      slotTime,
+      events: slotToEvents.get(slotTime),
+      mergedOverflowFrom: [],
+    }));
+    return {
+      slots: allSlots,
+      batches,
+      overflowMerged: false,
+      founderWarning: null,
+    };
+  }
+
+  // Pilih maxMessagesPerDay slot tujuan (awal, tengah, akhir) lalu gabungkan slot berlebih ke slot terdekat
+  const keptSlots = maxMessagesPerDay === 3
+    ? [allSlots[0], allSlots[Math.floor(allSlots.length / 2)], allSlots[allSlots.length - 1]]
+    : allSlots.slice(0, maxMessagesPerDay);
+
+  const batchMap = new Map(
+    keptSlots.map((slotTime) => [
+      slotTime,
+      { slotTime, events: [...(slotToEvents.get(slotTime) || [])], mergedOverflowFrom: [] },
+    ])
+  );
+
+  for (const s of allSlots) {
+    if (batchMap.has(s)) continue;
+    // Cari slot tujuan terdekat secara waktu
+    const sMin = slotToMinutes(s);
+    let nearest = keptSlots[0];
+    let bestDist = Math.abs(slotToMinutes(nearest) - sMin);
+    for (const k of keptSlots.slice(1)) {
+      const dist = Math.abs(slotToMinutes(k) - sMin);
+      if (dist < bestDist) {
+        bestDist = dist;
+        nearest = k;
+      }
+    }
+    const targetBatch = batchMap.get(nearest);
+    targetBatch.mergedOverflowFrom.push(s);
+    for (const ev of slotToEvents.get(s)) {
+      if (!targetBatch.events.some((x) => x.id === ev.id)) {
+        targetBatch.events.push(ev);
+      }
+    }
+  }
+
+  const batches = keptSlots.map((s) => batchMap.get(s));
+  return {
+    slots: keptSlots,
+    batches,
+    overflowMerged: true,
+    founderWarning: `⚠️ Ada ${allSlots.length} slot dalam 1 hari (${allSlots.join(', ')}). Isi slot berlebih digabung ke maks ${maxMessagesPerDay} pesan (${keptSlots.join(', ')}) agar tidak ada agenda yang hilang.`,
+  };
+}
+
 /**
  * Menghasilkan daftar slot jam unik yang diurutkan untuk gabungan agenda pada suatu tanggal kirim.
- * Dibatasi maksimal 3 pesan/hari (Larangan Keras PLAN.md).
+ * Memakai planDailySlotBatches agar agenda tidak pernah hilang saat >3 slot.
  */
 export function getMergedSlotsForEvents(events) {
-  const set = new Set();
-  for (const ev of events) {
-    for (const s of ev.slots) set.add(s);
-  }
-  return Array.from(set).sort().slice(0, 3);
+  return planDailySlotBatches(events, { maxMessagesPerDay: 3 }).slots;
 }
 
 /**

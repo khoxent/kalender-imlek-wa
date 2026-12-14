@@ -41,8 +41,10 @@ export const RECIPIENT_SCOPES = Object.freeze({
   semua: 'Semua keluarga (Saya + Anak)',
 });
 
+export const DEFAULT_MOURNING_CONVENTION = 'inclusive';
+
 export const MOURNING_CONVENTIONS = Object.freeze({
-  inclusive: 'Hari wafat dihitung Hari ke-1 (wafat + k - 1 hari)',
+  inclusive: 'Hari wafat dihitung Hari ke-1 (default; wafat + k - 1 hari)',
   exclusive: 'Hari wafat = Hari ke-0 (wafat + k hari)',
 });
 
@@ -252,13 +254,27 @@ export function computeMourningMilestones(deathDateIso, convention = 'inclusive'
 }
 
 /**
- * Format pesan pengingat keluarga dengan nada yang sesuai:
+ * Format frasa tanggal lunar ramah awam: "Tgl 19 Bln 4 Imlek" (atau "Tgl 15 Bln 7 Kabisat Imlek").
+ */
+export function formatLunarPhraseId(lunarMonth, lunarDay, isLeapMonth = false) {
+  return `Tgl ${lunarDay} Bln ${lunarMonth}${isLeapMonth ? ' Kabisat' : ''} Imlek`;
+}
+
+/**
+ * S1: Format naskah pesan pengingat keluarga PER SLOT (H-30, H-7, H-3, H-1, Hari-H).
+ * - Pada Hari-H memakai "Hari ini" (tidak menyebut tanggal sebagai masa depan).
+ * - Pada H-30 / H-7 / H-3 / H-1 menyebut hitung mundur & tugas khusus slot tersebut.
  * - ji_ri / berkabung: TENANG, TANPA emoji ceria, TANPA kata "selamat".
- * - ultah_lunar / ultah_masehi / ultah_besar: hangat, sebutkan tanggal lunar & Masehi, usia, dan tugas bertingkat.
+ * - Frasa lunar memakai "Tgl X Bln Y Imlek".
  */
 export function formatFamilyReminderMessage(member, occurrence, { daysBefore = 0 } = {}) {
   const isMemorial = member.jenis === 'ji_ri' || member.jenis === 'berkabung';
   const sesaji = (member.catatan_sesaji || '').trim() || 'buah, teh, gin cua, foto almarhum/almarhumah';
+  const lunarPhrase = occurrence.lunarMonth
+    ? formatLunarPhraseId(occurrence.lunarMonth, occurrence.lunarDay, occurrence.isLeapMonth)
+    : '';
+  const solarLabel = formatGregorianId(occurrence.solarIso);
+  const shiftLine = occurrence.note ? ` Catatan kalender: ${occurrence.note}.` : '';
 
   if (isMemorial) {
     const yearsSince = member.tahun_wafat && occurrence.lunarYear
@@ -267,38 +283,84 @@ export function formatFamilyReminderMessage(member, occurrence, { daysBefore = 0
         ? parseSolarInput(occurrence.solarIso).y - member.tahun_wafat
         : null;
     const yearPhrase = yearsSince && yearsSince > 0 ? `${yearsSince} tahun ` : '';
-    const prefix = daysBefore === 0 ? 'Hari ini' : `${daysBefore} hari lagi`;
-    const parts = [
-      `${prefix} peringatan ${yearPhrase}${member.nama}. Sesaji: ${sesaji}.`,
-    ];
-    if (occurrence.note) {
-      parts.push(`Catatan kalender: ${occurrence.note}.`);
+    const dateWithLunar = lunarPhrase ? `${solarLabel} (${lunarPhrase})` : solarLabel;
+
+    let body = '';
+    if (daysBefore === 0) {
+      body = `Hari ini peringatan ${yearPhrase}${member.nama}. Sesaji: ${sesaji}.`;
+    } else if (daysBefore === 1) {
+      body = `Besok peringatan ${yearPhrase}${member.nama} (${dateWithLunar}). Mohon siapkan sesaji: ${sesaji}.`;
+    } else if (daysBefore === 3) {
+      body = `3 hari lagi peringatan ${yearPhrase}${member.nama} pada ${dateWithLunar}. Cek kembali perlengkapan sesaji: ${sesaji}.`;
+    } else if (daysBefore === 7) {
+      body = `7 hari lagi peringatan ${yearPhrase}${member.nama} pada ${dateWithLunar}. Mulai persiapkan sesaji: ${sesaji}.`;
+    } else {
+      body = `${daysBefore} hari lagi peringatan ${yearPhrase}${member.nama} pada ${dateWithLunar}. Sesaji: ${sesaji}.`;
     }
+
+    const parts = [body];
+    if (occurrence.note) parts.push(`Catatan kalender: ${occurrence.note}.`);
     if (member.perkiraan) {
       parts.push('Catatan: tanggal wafat tercatat sebagai perkiraan — mohon konfirmasi sekali tahun ini.');
     }
     return parts.join(' ');
   }
 
-  // Pesan ulang tahun / acara bahagia
-  const ages = member.tahun_lahir
-    ? computeAges(member.tahun_lahir, occurrence.lunarYear || parseSolarInput(occurrence.solarIso).y)
-    : null;
-  const ageLabel = ages && ages.usiaKtp !== null
+  // Pesan ulang tahun / acara bahagia (per slot: H-30, H-7, H-3, H-1, Hari-H)
+  const targetYear = occurrence.lunarYear || parseSolarInput(occurrence.solarIso).y;
+  const ages = member.tahun_lahir ? computeAges(member.tahun_lahir, targetYear) : null;
+  const isBig = Boolean((ages && ages.ultahBesar) || member.jenis === 'ultah_besar');
+  const agePhrase = ages && ages.usiaKtp !== null
     ? (member.usia_tionghoa
-      ? `Usia Tionghoa ${ages.usiaTionghoa} th (KTP ${ages.usiaKtp} th)`
-      : `Usia KTP ${ages.usiaKtp} th (Tionghoa ${ages.usiaTionghoa} th)`)
+      ? `Usia Tionghoa ${ages.usiaTionghoa} th, KTP ${ages.usiaKtp} th`
+      : `Usia KTP ${ages.usiaKtp} th, Tionghoa ${ages.usiaTionghoa} th`)
     : '';
-  const bigTag = ages && ages.ultahBesar ? ` 🎂 ULTAH BESAR ${ages.usiaTionghoa} TAHUN!` : '';
-  const schedule = getBirthdayReminderSchedule(occurrence.solarIso, { isUltahBesar: Boolean(ages && ages.ultahBesar) });
-  const step = schedule.find((s) => s.daysBefore === daysBefore);
-  const taskLine = step ? ` Pengingat ${step.label}: ${step.task}.` : '';
-  const shiftLine = occurrence.note ? ` Catatan: ${occurrence.note}.` : '';
-  const dateLabel = occurrence.lunarMonth
-    ? `${occurrence.lunarDay} bulan ${occurrence.lunarMonth} lunar → ${formatGregorianId(occurrence.solarIso)}`
-    : formatGregorianId(occurrence.solarIso);
+  const ageParen = agePhrase ? ` (${agePhrase})` : '';
+  const dateWithLunar = lunarPhrase ? `${solarLabel} (${lunarPhrase})` : solarLabel;
 
-  return `🎂 Ultah ${member.nama}: ${dateLabel}.${ageLabel ? ` ${ageLabel}.` : ''}${bigTag}${taskLine}${shiftLine}`;
+  if (daysBefore === 30) {
+    return `🎂 30 hari lagi Ultah Besar ${member.nama}${ageParen} pada ${dateWithLunar}. Saatnya persiapan jamuan & pesan kue persik (siu tho).${shiftLine}`;
+  }
+  if (daysBefore === 7) {
+    return `🎂 7 hari lagi ultah ${member.nama}${ageParen} pada ${dateWithLunar}. Pengingat H-7: pesan kue ulang tahun atau reservasi meja makan.${shiftLine}`;
+  }
+  if (daysBefore === 3) {
+    return `🎂 3 hari lagi ultah ${member.nama}${ageParen} pada ${dateWithLunar}. Pengingat H-3: belanja bahan masakan & perlengkapan.${shiftLine}`;
+  }
+  if (daysBefore === 1) {
+    return `🎂 Besok ultah ${member.nama}${ageParen} — ${dateWithLunar}. Pengingat H-1: siapkan mie panjang umur (misua) + telur merah.${shiftLine}`;
+  }
+  // Hari-H (daysBefore === 0): pakai "Hari ini", tidak menyebut tanggal sebagai masa depan
+  const bigBanner = isBig && ages ? ` — ULTAH BESAR ${ages.usiaTionghoa} TAHUN` : '';
+  const lunarBit = lunarPhrase ? `, ${lunarPhrase}` : '';
+  return `🎂 Hari ini ultah ${member.nama}${ageParen}${lunarBit}${bigBanner}! Jangan lupa ucapkan selamat ulang tahun atau video call keluarga.${shiftLine}`;
+}
+
+/**
+ * Paket pesan WA keluarga lengkap dengan 3 tombol quick reply (PLAN.md 6.4).
+ */
+export function buildFamilyWhatsAppPayload(member, occurrence, { daysBefore = 0, userId = 'ibu' } = {}) {
+  const sendDateIso = addDaysIso(occurrence.solarIso, -daysBefore);
+  const agendaId = `${member.id || member.nama.toLowerCase()}_h${daysBefore}`;
+  const isMemorial = member.jenis === 'ji_ri' || member.jenis === 'berkabung';
+  const buttons = isMemorial
+    ? [
+      { label: '✅ Sudah sembahyang', payload: `DONE:${agendaId}:${sendDateIso}` },
+      { label: '⏰ Nanti 1 jam', payload: `SNOOZE:${agendaId}:${sendDateIso}` },
+      { label: '🔕 Stop hari ini', payload: `STOP:${userId}:${sendDateIso}` },
+    ]
+    : [
+      { label: '✅ Sudah ucapkan', payload: `DONE:${agendaId}:${sendDateIso}` },
+      { label: '📞 Ingatkan anak', payload: `REMIND_CHILD:${agendaId}:${sendDateIso}` },
+      { label: '🔕 Stop hari ini', payload: `STOP:${userId}:${sendDateIso}` },
+    ];
+  return {
+    agendaId,
+    sendDateIso,
+    daysBefore,
+    text: formatFamilyReminderMessage(member, occurrence, { daysBefore }),
+    buttons,
+  };
 }
 
 /**
