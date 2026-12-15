@@ -21,3 +21,4 @@ Daftar fitur yang **sengaja ditunda** sesuai `PLAN.md`.
 11. `getMergedSlotsForEvents` memakai `.slice(0, 3)` yang membuang slot ke-4 tanpa jejak. Di produksi, catat/peringatkan jika ada slot yang dipangkas.
 12. Window Ceng Beng `'H-10..H+10'` sudah ditulis di aturan, tetapi belum dipakai untuk pengiriman pengingat bertahap.
 13. Nama `dewa_bumi` ("Tua Pek Kong" vs "Hok Tek Ceng Sin") perlu konfirmasi ke vihara Medan; buat nama sejit bisa diubah sendiri oleh user.
+14. `readTable_` di `gas/Code.gs` saat ini membaca seluruh tab `Log` setiap kali run. Pada skala ~300 pelanggan ini akan melambat. Rencana: arsip tab `Log` bulanan (mis. `Log-2027-02`) atau filter baca per tanggal.

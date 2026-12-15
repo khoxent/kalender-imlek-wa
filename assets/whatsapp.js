@@ -160,9 +160,21 @@ export function createFonnteProvider({ token, fetchImpl = globalThis.fetch } = {
 }
 
 /**
+ * Meta Cloud API melarang newline (\n), tab (\t), dan >4 spasi beruntun di dalam parameter template.
+ * Normalisasi ke 1 baris rapi memakai pemisah " • " khusus untuk parameter template.
+ */
+export function sanitizeMetaTemplateParam(text) {
+  return String(text || '')
+    .replace(/\r?\n+/g, ' • ')
+    .replace(/\t+/g, ' ')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+}
+
+/**
  * Adapter Produksi: Meta WhatsApp Cloud API.
  * - Pesan inisiasi bisnis di luar jendela 24 jam WAJIB pakai type:'template' dengan tombol quick_reply
- *   (template harus disetujui Meta terlebih dahulu).
+ *   (parameter disanitasi 1 baris tanpa newline; template harus disetujui Meta lebih dulu).
  * - type:'interactive' hanya dipakai di dalam jendela 24 jam setelah user membalas/menekan tombol.
  */
 export function createMetaCloudProvider({
@@ -204,7 +216,7 @@ export function createMetaCloudProvider({
             components: [
               {
                 type: 'body',
-                parameters: [{ type: 'text', text: isi }],
+                parameters: [{ type: 'text', text: sanitizeMetaTemplateParam(isi) }],
               },
               ...tombol.slice(0, 3).map((b, idx) => ({
                 type: 'button',

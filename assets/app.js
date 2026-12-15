@@ -1185,6 +1185,103 @@ document.getElementById('btn-export-sheets')?.addEventListener('click', async ()
   }
 });
 
+// Cadangkan Data Keluarga (JSON + TSV) & Pulihkan
+const FAMILY_TSV_COLUMNS = [
+  'id', 'user_id', 'nama', 'hubungan', 'jenis', 'bulan_lunar', 'hari_lunar',
+  'bulan_masehi', 'hari_masehi', 'tahun_lahir', 'tahun_wafat', 'tanggal_wafat_masehi',
+  'leap_policy', 'usia_tionghoa', 'penerima', 'perkiraan', 'catatan_sesaji', 'aktif',
+];
+
+function formatFamilyMembersAsTsv(members) {
+  const esc = (v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ');
+  const lines = [FAMILY_TSV_COLUMNS.join('\t')];
+  for (const m of members) {
+    lines.push(FAMILY_TSV_COLUMNS.map((c) => esc(m[c])).join('\t'));
+  }
+  return lines.join('\n');
+}
+
+document.getElementById('btn-backup-family')?.addEventListener('click', async () => {
+  const backupObj = {
+    app: 'kalender-imlek-wa',
+    version: 3,
+    exportedAt: new Date().toISOString(),
+    familyMembers,
+    myReminders,
+  };
+  const jsonStr = JSON.stringify(backupObj, null, 2);
+  const tsvStr = formatFamilyMembersAsTsv(familyMembers);
+
+  // 1. Unduh file JSON cadangan
+  try {
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kalender-imlek-keluarga-${LUNAR_TODAY_ISO}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch {
+    // Tetap tampilkan TSV di textarea bila download diblokir
+  }
+
+  // 2. Tampilkan & salin TSV ke clipboard
+  const area = document.getElementById('export-sheets-tsv');
+  const statusEl = document.getElementById('export-sheets-status');
+  if (area) {
+    area.value = tsvStr;
+    area.classList.remove('hidden');
+  }
+  let copiedTsv = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(tsvStr);
+      copiedTsv = true;
+    }
+  } catch {
+    // Ignore clipboard permission errors
+  }
+  if (statusEl) {
+    statusEl.textContent = `✓ Cadangan ${familyMembers.length} data keluarga & ${myReminders.length} pengingat diunduh (JSON)${copiedTsv ? ' + TSV disalin ke clipboard' : ' + TSV tampil di bawah'}.`;
+  }
+});
+
+document.getElementById('btn-restore-family')?.addEventListener('click', () => {
+  document.getElementById('input-restore-family')?.click();
+});
+
+document.getElementById('input-restore-family')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  const statusEl = document.getElementById('export-sheets-status');
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    if (!parsed || !Array.isArray(parsed.familyMembers)) {
+      throw new Error('Format file cadangan JSON tidak valid (tidak ditemukan familyMembers).');
+    }
+    familyMembers = parsed.familyMembers;
+    saveFamilyMembers();
+    if (Array.isArray(parsed.myReminders)) {
+      myReminders = parsed.myReminders;
+      saveMyReminders();
+    }
+    renderFamilyMembers();
+    renderMyReminders();
+    if (statusEl) {
+      statusEl.textContent = `✓ Berhasil memulihkan ${familyMembers.length} data keluarga dari file "${file.name}".`;
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.textContent = `⚠️ Gagal memulihkan: ${err.message}`;
+    }
+  } finally {
+    e.target.value = '';
+  }
+});
+
 document.querySelectorAll('.btn-conv-mode').forEach((btn) => {
   btn.addEventListener('click', () => {
     ui.convMode = btn.dataset.convMode;

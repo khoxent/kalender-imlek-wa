@@ -629,7 +629,7 @@ await checkBlockAsync('F3.4.retry3xAndFounderAlertOver20Pct', async () => {
   return 'retry 3x sukses + 50% gagal memicu alert founder';
 });
 
-await checkBlockAsync('F3.5.providerAbstraction(Fonnte vs Meta template/interactive)', async () => {
+await checkBlockAsync('F3.5.providerAbstraction(Fonnte vs Meta template tanpa newline / interactive)', async () => {
   const calls = [];
   const fakeFetch = async (url, init) => {
     calls.push({ url, body: JSON.parse(init.body) });
@@ -642,16 +642,19 @@ await checkBlockAsync('F3.5.providerAbstraction(Fonnte vs Meta template/interact
     { label: '📞 Ingatkan anak', payload: 'REMIND_CHILD:mama:2027-05-24' },
     { label: '🔕 Stop hari ini', payload: 'STOP:ibu:2027-05-24' },
   ];
+  const multilineMsg = '🌅 Selamat pagi, Bu.\n\nHari ini *IMLEK*.\nPerlengkapan: buah & hio.';
   const e1 = createWhatsAppReminderEngine({ provider: fonnte });
   const e2 = createWhatsAppReminderEngine({ provider: meta });
-  assert.equal((await e1.dispatchSingle({ userId: 'ibu', nomor: '62811', agendaId: 'mama', tanggal: '2027-05-24', jam: '07:00', isi: 'Ultah Mama', tombol: btns })).sent, true);
-  assert.equal((await e2.dispatchSingle({ userId: 'ibu', nomor: '62811', agendaId: 'mama', tanggal: '2027-05-24', jam: '07:00', isi: 'Ultah Mama', tombol: btns })).sent, true);
+  assert.equal((await e1.dispatchSingle({ userId: 'ibu', nomor: '62811', agendaId: 'mama', tanggal: '2027-05-24', jam: '07:00', isi: multilineMsg, tombol: btns })).sent, true);
+  assert.equal((await e2.dispatchSingle({ userId: 'ibu', nomor: '62811', agendaId: 'mama', tanggal: '2027-05-24', jam: '07:00', isi: multilineMsg, tombol: btns })).sent, true);
   await meta.kirimPesan('62811', 'Balasan 24 jam', btns, { inside24hWindow: true });
   assert.match(calls[0].url, /fonnte\.com/);
   assert.match(calls[1].url, /graph\.facebook\.com\/v21\.0\/12345\/messages/);
   assert.equal(calls[1].body.type, 'template', 'Inisiasi bisnis di luar 24 jam WAJIB type:template');
+  const templateParam = calls[1].body.template.components[0].parameters[0].text;
+  assert.equal(/[\r\n\t]/.test(templateParam), false, 'Parameter template Meta dilarang mengandung newline/tab');
   assert.equal(calls[2].body.type, 'interactive', 'Di dalam jendela 24 jam pakai type:interactive');
-  return 'Fonnte + Meta (template di luar 24j, interactive di dalam 24j)';
+  return 'Fonnte + Meta (template 1 baris bebas newline, interactive di dalam 24j)';
 });
 
 // =========================================================================
@@ -733,7 +736,7 @@ checkBlock('T5.dryRun(2027-09-12 Papa -> ji_ri nada tenang)', () => {
   return `[${hits[0].jam_slot}] ${hits[0].isi_pesan}`;
 });
 
-checkBlock('T6.dryRun(4 agenda beda slot -> <=3 pesan, semua 4 agenda hadir)', () => {
+checkBlock('T6.dryRun [fixture sintetis] (4 agenda beda slot -> <=3 pesan, semua 4 hadir)', () => {
   const collisionGen = generateAnnualAgendaRows({
     userId: 'ibu_a',
     startDateIso: '2027-04-05',
@@ -767,7 +770,6 @@ checkBlock('T7.webhook(DONE dari nomor Ibu A -> hanya Ibu A berubah, Ibu B tidak
   const engine = createWhatsAppReminderEngine({
     provider: { name: 'mock', async kirimPesan() { return { ok: true, biaya: 0 }; } },
   });
-  // Fonnte webhook dari nomor Ibu A (tanpa user_id di body!)
   const rFonnte = engine.handleIncomingWebhook(
     { sender: '628111111111', message: 'DONE:ce_it:2027-02-06' },
     users
@@ -776,14 +778,12 @@ checkBlock('T7.webhook(DONE dari nomor Ibu A -> hanya Ibu A berubah, Ibu B tidak
   assert.equal(rFonnte.userId, 'ibu_a');
   assert.equal(engine.getStatusRow('ibu_a', '2027-02-06').sudah_selesai, true);
   assert.equal(engine.getStatusRow('ibu_b', '2027-02-06').sudah_selesai, false);
-  // Nomor asing tidak mengubah siapa pun (tidak default ke 'ibu')
   const rUnknown = engine.handleIncomingWebhook(
     { sender: '628999999999', message: 'DONE:ce_it:2027-02-06' },
     users
   );
   assert.equal(rUnknown.ok, false);
   assert.equal(rUnknown.reason, 'UNKNOWN_SENDER_PHONE');
-  // Meta Cloud API webhook dari nomor Ibu B
   const rMeta = engine.handleIncomingWebhook(
     { entry: [{ changes: [{ value: { messages: [{ from: '628222222222', interactive: { button_reply: { id: 'STOP:ignored:2027-02-07' } } }] } }] }] },
     users
@@ -800,6 +800,53 @@ checkBlock('T8.jumlahBarisAgenda(1 user 12 bulan + validasi 15 kolom TSV)', () =
   assert.deepEqual(headerCols, AGENDA_SHEET_HEADERS);
   assert.equal(headerCols.length, 15);
   return `${generated12m.rows.length} baris Agenda (2026-12-15 s/d 2027-12-15, 15 kolom)`;
+});
+
+// =========================================================================
+// T9a–T9c: TEST TABRAKAN NYATA (tanpa fixture sintetis, murni events.js + family.js)
+// =========================================================================
+const realCollisionGen = generateAnnualAgendaRows({
+  userId: 'ibu_real',
+  startDateIso: '2027-01-01',
+  months: 11,
+  familyMembers: [
+    { id: 'u_imlek', nama: 'Koko', jenis: 'ultah_lunar', bulan_lunar: 1, hari_lunar: 1, tahun_lahir: 1990, aktif: true },
+    { id: 'u_arwah', nama: 'Cici', jenis: 'ultah_lunar', bulan_lunar: 7, hari_lunar: 1, tahun_lahir: 1992, aktif: true },
+    { id: 'u_tiongchiu', nama: 'Dede', jenis: 'ultah_lunar', bulan_lunar: 8, hari_lunar: 15, tahun_lahir: 1995, aktif: true },
+  ],
+});
+
+checkBlock('T9a.tabrakanNyata(2027-02-06: ultah 1/1 + Ce It + IMLEK)', () => {
+  const rows = dryRunDumbSenderQuery(realCollisionGen.rows, { tanggal_kirim: '2027-02-06', user_id: 'ibu_real' });
+  assert.ok(rows.length >= 1 && rows.length <= 3, `Maks 3 pesan, dapat ${rows.length}`);
+  const allKeys = rows.map((r) => r.agenda_key).join('+');
+  const allText = rows.map((r) => r.isi_pesan).join('\n');
+  assert.ok(allKeys.includes('ce_it') && allKeys.includes('imlek') && allKeys.includes('u_imlek_2027_h0'));
+  assert.match(allText, /IMLEK/);
+  assert.match(allText, /Hari ini ultah Koko/);
+  return `${rows.length} pesan (${rows.map((r) => `${r.jam_slot}:${r.judul}`).join(' | ')})`;
+});
+
+checkBlock('T9b.tabrakanNyata(2027-08-02: ultah 7/1 + Ce It + Buka Pintu Arwah)', () => {
+  const rows = dryRunDumbSenderQuery(realCollisionGen.rows, { tanggal_kirim: '2027-08-02', user_id: 'ibu_real' });
+  assert.ok(rows.length >= 1 && rows.length <= 3, `Maks 3 pesan, dapat ${rows.length}`);
+  const allKeys = rows.map((r) => r.agenda_key).join('+');
+  const allText = rows.map((r) => r.isi_pesan).join('\n');
+  assert.ok(allKeys.includes('ce_it') && allKeys.includes('cioko_buka') && allKeys.includes('u_arwah_2027_h0'));
+  assert.match(allText, /Buka Pintu Arwah/);
+  assert.match(allText, /Hari ini ultah Cici/);
+  return `${rows.length} pesan (${rows.map((r) => `${r.jam_slot}:${r.judul}`).join(' | ')})`;
+});
+
+checkBlock('T9c.tabrakanNyata(2027-09-15: ultah 8/15 + Cap Go + Tiong Chiu)', () => {
+  const rows = dryRunDumbSenderQuery(realCollisionGen.rows, { tanggal_kirim: '2027-09-15', user_id: 'ibu_real' });
+  assert.ok(rows.length >= 1 && rows.length <= 3, `Maks 3 pesan, dapat ${rows.length}`);
+  const allKeys = rows.map((r) => r.agenda_key).join('+');
+  const allText = rows.map((r) => r.isi_pesan).join('\n');
+  assert.ok(allKeys.includes('cap_go') && allKeys.includes('tiong_chiu') && allKeys.includes('u_tiongchiu_2027_h0'));
+  assert.match(allText, /Tiong Chiu/);
+  assert.match(allText, /Hari ini ultah Dede/);
+  return `${rows.length} pesan (${rows.map((r) => `${r.jam_slot}:${r.judul}`).join(' | ')})`;
 });
 
 console.log(`TOTAL: ${passed} passed, ${failed} failed`);

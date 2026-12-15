@@ -49,9 +49,18 @@ Panduan ini untuk menyalakan pengiriman pengingat WhatsApp otomatis memakai **Go
 3. Klik **Save script properties**.
 
 ### B. Produksi (Pindah ke Meta WhatsApp Cloud API)
-1. **Penting (Aturan Meta):** Untuk pesan yang dimulai oleh bisnis di luar jendela 24 jam, Meta **mewajibkan** memakai pesan **Template** (`type: 'template'`) dengan tombol `quick_reply`.
-   - Buat dulu 1 template di WhatsApp Manager Meta (nama default: `pengingat_kalender_imlek`, bahasa `id`, isi `{{1}}`, dengan 3 tombol quick reply) dan **tunggu statusnya Disetujui (Approved) oleh Meta** sebelum pindah ke produksi.
-   - Pesan `interactive` (tanpa template) hanya dipakai otomatis oleh sistem bila user baru saja membalas dalam 24 jam terakhir.
+1. **Cara Buat Template di Meta Business Manager (WAJIB disetujui Meta lebih dulu):**
+   - Buka **Meta Business Manager** → **WhatsApp Manager** → **Message Templates** → klik **Create Template**.
+   - Pilih Category: **Utility**, Language: **Indonesian (`id`)**, Name: **`pengingat_kalender_imlek`**.
+   - Isi **Body** tepat 1 baris:
+     `Pengingat Kalender Imlek WA: {{1}}`
+     *(Catatan teknis: Meta melarang ganti baris / newline di dalam variabel `{{1}}`. Sistem `Code.gs` otomatis merapikan teks menjadi 1 baris memakai pemisah `•` agar tidak ditolak Meta.)*
+   - Tambahkan **tepat 3 tombol Quick Reply** dengan **urutan wajib cocok** dengan `index` `0`, `1`, `2`:
+     1. Index `0`: `Sudah` *(menerima payload `DONE:...`)*
+     2. Index `1`: `Nanti 1 jam` *(menerima payload `SNOOZE:...` atau `REMIND_CHILD:...`)*
+     3. Index `2`: `Stop hari ini` *(menerima payload `STOP:...`)*
+   - Klik **Submit** dan tunggu statusnya **Approved (Disetujui)** oleh Meta.
+   - Pesan `interactive` (tanpa template) hanya dipakai otomatis oleh sistem bila user membalas dalam 24 jam terakhir (dicek lintas tanggal di tab `Status`, sehingga balasan tadi malam tetap menghemat biaya pagi ini).
 2. Di **Script Properties** Apps Script, ubah/tambah:
    - `PROVIDER` = `meta`
    - `META_TOKEN` = *(access token Meta)*

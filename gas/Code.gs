@@ -35,7 +35,7 @@ function setupSheets() {
       'khusus_malam', 'sumber', 'aktif'
     ],
     Users: ['user_id', 'nama', 'nomor_wa', 'mode', 'aktif'],
-    Status: ['user_id', 'tanggal', 'stop_hari_ini', 'sudah_selesai', 'snooze_until', 'snooze_count', 'last_user_reply_ts'],
+    Status: ['user_id', 'tanggal', 'stop_hari_ini', 'sudah_selesai', 'snooze_until', 'snooze_count', 'last_user_reply_ts', 'snooze_agenda_key'],
     Log: ['timestamp', 'user_id', 'agenda_id', 'jam', 'status', 'provider', 'error', 'biaya']
   };
 
@@ -119,7 +119,7 @@ function kirimPesan(nomor, isi, tombol, opts) {
           components: [
             {
               type: 'body',
-              parameters: [{ type: 'text', text: String(isi) }]
+              parameters: [{ type: 'text', text: sanitizeMetaTemplateParam_(isi) }]
             }
           ].concat(tombol.map(function (b, idx) {
             return {
@@ -222,7 +222,8 @@ function runScheduledSlot_(slotTime) {
       { label: row.btn2_label, payload: row.btn2_payload },
       { label: row.btn3_label, payload: row.btn3_payload }
     ];
-    var inside24h = isInside24hWindow_(st.last_user_reply_ts);
+    // Cari last_user_reply_ts terbaru LINTAS tanggal (bukan hanya baris hari ini) agar hemat biaya template
+    var inside24h = isInside24hWindow_(getLatestUserReplyTs_(statusSheet, user.user_id));
 
     attempted += 1;
     var result = sendWithRetry_(user.nomor_wa, row.isi_pesan, tombol, { inside24hWindow: inside24h });
@@ -261,7 +262,7 @@ function runScheduledSlot_(slotTime) {
 }
 
 /**
- * Trigger tiap 15 menit: jalankan ulang agenda yang ditunda (SNOOZE 1 jam) bila waktunya sudah tiba.
+ * Trigger tiap 15 menit: jalankan ulang agenda yang ditunda (SNOOZE 1 jam) sesuai snooze_agenda_key.
  */
 function runSnoozeCheck() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -287,12 +288,18 @@ function runSnoozeCheck() {
     var stop = statusData[i][2] === true || String(statusData[i][2]).toLowerCase() === 'true';
     var done = statusData[i][3] === true || String(statusData[i][3]).toLowerCase() === 'true';
     var snoozeUntil = String(statusData[i][4] || '').trim();
+    var snoozeAgendaKey = String(statusData[i][7] || '').trim();
     if (tanggal !== todayIso || stop || done || !snoozeUntil || nowHHMM < snoozeUntil) continue;
 
     var user = usersById[userId];
-    var row = agendasToday.filter(function (a) { return String(a.user_id) === userId; })[0];
+    var userAgendas = agendasToday.filter(function (a) { return String(a.user_id) === userId; });
+    // Cocokkan berdasarkan snooze_agenda_key yang tersimpan (jangan asal ambil baris pertama)
+    var row = snoozeAgendaKey
+      ? userAgendas.filter(function (a) { return String(a.agenda_key) === snoozeAgendaKey; })[0]
+      : userAgendas[0];
     if (!user || !row) {
       statusSheet.getRange(i + 1, 5).setValue('');
+      statusSheet.getRange(i + 1, 8).setValue('');
       continue;
     }
 
@@ -301,6 +308,7 @@ function runSnoozeCheck() {
     }).length;
     if (sentToday >= MAX_MESSAGES_PER_DAY) {
       statusSheet.getRange(i + 1, 5).setValue('');
+      statusSheet.getRange(i + 1, 8).setValue('');
       continue;
     }
 
@@ -309,11 +317,12 @@ function runSnoozeCheck() {
       { label: row.btn2_label, payload: row.btn2_payload },
       { label: row.btn3_label, payload: row.btn3_payload }
     ];
-    var inside24h = isInside24hWindow_(statusData[i][6]);
+    var inside24h = isInside24hWindow_(getLatestUserReplyTs_(statusSheet, userId));
     var res = sendWithRetry_(user.nomor_wa, row.isi_pesan, tombol, { inside24hWindow: inside24h });
     var ts = Utilities.formatDate(new Date(), TZ_SEND, "yyyy-MM-dd'T'HH:mm:ss'+07:00'");
     logSheet.appendRow([ts, userId, row.agenda_key, 'SNOOZE:' + snoozeUntil, res.ok ? 'TERKIRIM' : 'GAGAL', res.provider || '', res.error || '', res.biaya || 0]);
     statusSheet.getRange(i + 1, 5).setValue('');
+    statusSheet.getRange(i + 1, 8).setValue('');
   }
 }
 
@@ -368,7 +377,7 @@ function doPost(e) {
 
     var todayIso = Utilities.formatDate(new Date(), TZ_SEND, 'yyyy-MM-dd');
     var dateIso = parsed.dateIso || todayIso;
-    upsertStatusAction_(ss.getSheetByName('Status'), matchedUser.user_id, dateIso, parsed.action);
+    upsertStatusAction_(ss.getSheetByName('Status'), matchedUser.user_id, dateIso, parsed.action, parsed.agendaKey);
 
     return jsonOut_({ ok: true, user_id: matchedUser.user_id, action: parsed.action, tanggal: dateIso, source: extracted.source });
   } catch (err) {
@@ -404,16 +413,16 @@ function parseActionFromText_(raw) {
   var parts = str.split(':');
   var head = (parts[0] || '').toUpperCase();
   if (['DONE', 'SNOOZE', 'STOP', 'REMIND_CHILD'].indexOf(head) !== -1 && parts.length >= 3) {
-    return { action: head, dateIso: parts[2] };
+    return { action: head, agendaKey: parts[1] || '', dateIso: parts[2] };
   }
   var low = str.toLowerCase();
-  if (low === '1' || low.indexOf('sudah') !== -1) return { action: 'DONE', dateIso: '' };
-  if (low === '2' || low.indexOf('nanti') !== -1 || low.indexOf('snooze') !== -1) return { action: 'SNOOZE', dateIso: '' };
-  if (low === '3' || low.indexOf('stop') !== -1) return { action: 'STOP', dateIso: '' };
-  return { action: '', dateIso: '' };
+  if (low === '1' || low.indexOf('sudah') !== -1) return { action: 'DONE', agendaKey: '', dateIso: '' };
+  if (low === '2' || low.indexOf('nanti') !== -1 || low.indexOf('snooze') !== -1) return { action: 'SNOOZE', agendaKey: '', dateIso: '' };
+  if (low === '3' || low.indexOf('stop') !== -1) return { action: 'STOP', agendaKey: '', dateIso: '' };
+  return { action: '', agendaKey: '', dateIso: '' };
 }
 
-function upsertStatusAction_(sheet, userId, dateIso, action) {
+function upsertStatusAction_(sheet, userId, dateIso, action, agendaKey) {
   var data = sheet.getDataRange().getValues();
   var rowIndex = -1;
   for (var i = 1; i < data.length; i++) {
@@ -424,7 +433,7 @@ function upsertStatusAction_(sheet, userId, dateIso, action) {
   }
   var nowTs = new Date().toISOString();
   if (rowIndex === -1) {
-    sheet.appendRow([userId, dateIso, false, false, '', 0, nowTs]);
+    sheet.appendRow([userId, dateIso, false, false, '', 0, nowTs, '']);
     rowIndex = sheet.getLastRow();
   } else {
     sheet.getRange(rowIndex, 7).setValue(nowTs);
@@ -439,8 +448,43 @@ function upsertStatusAction_(sheet, userId, dateIso, action) {
       var nextHour = Utilities.formatDate(new Date(Date.now() + 3600000), TZ_SEND, 'HH:mm');
       sheet.getRange(rowIndex, 5).setValue(nextHour);
       sheet.getRange(rowIndex, 6).setValue(count + 1);
+      if (agendaKey) {
+        sheet.getRange(rowIndex, 8).setValue(agendaKey);
+      }
     }
   }
+}
+
+/**
+ * Normalisasi parameter template Meta (tanpa newline, tab, atau >2 spasi beruntun).
+ */
+function sanitizeMetaTemplateParam_(text) {
+  return String(text || '')
+    .replace(/\r?\n+/g, ' • ')
+    .replace(/\t+/g, ' ')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+}
+
+/**
+ * Cari timestamp balasan user terbaru LINTAS tanggal di tab Status (bukan hanya hari ini),
+ * sehingga balasan tadi malam tetap membuka jendela gratis 24 jam pagi ini.
+ */
+function getLatestUserReplyTs_(statusSheet, userId) {
+  var rows = readTable_(statusSheet);
+  var latestMs = 0;
+  var latestTs = '';
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i].user_id) !== String(userId)) continue;
+    var ts = rows[i].last_user_reply_ts;
+    if (!ts) continue;
+    var ms = new Date(ts).getTime();
+    if (!isNaN(ms) && ms > latestMs) {
+      latestMs = ms;
+      latestTs = ts;
+    }
+  }
+  return latestTs;
 }
 
 function isInside24hWindow_(lastReplyTs) {

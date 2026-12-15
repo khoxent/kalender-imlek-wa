@@ -282,6 +282,16 @@
             </button>
           </div>
         </div>
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t" style="border-color: var(--border);">
+          <button id="btn-backup-family" type="button" class="btn-tap px-3.5 py-2 rounded-xl surface-soft text-xs sm:text-sm font-bold cursor-pointer">
+            💾 Cadangkan Data Keluarga (JSON + TSV)
+          </button>
+          <button id="btn-restore-family" type="button" class="btn-tap px-3.5 py-2 rounded-xl surface-soft text-xs sm:text-sm font-bold cursor-pointer">
+            📥 Pulihkan
+          </button>
+          <input id="input-restore-family" type="file" accept=".json,application/json" class="hidden" />
+          <span class="text-xs text-muted">Simpan cadangan agar data keluarga aman bila cache browser dibersihkan.</span>
+        </div>
         <div id="export-sheets-status" class="text-xs sm:text-sm font-semibold" style="color: var(--jade);"></div>
         <textarea id="export-sheets-tsv" rows="4" readonly class="hidden w-full p-3 rounded-xl surface-soft font-mono text-[11px]"></textarea>
       </div>
@@ -668,6 +678,6 @@
 
   </div>
 
-  <script type="module" src="./assets/app.js?v=3.1.0"></script>
+  <script type="module" src="./assets/app.js?v=3.2.0"></script>
 </body>
 </html>
